@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const STORAGE_KEY = '@fraisiertrack_biobizz_save_v2';
+const STORAGE_KEY = '@fraisiertrack_biobizz_save_v3';
 
 const BASE_GROWTH = [
   { phase: 'growth', grow: 1, bloom: 0, top: 0, note: 'Début croissance' },
@@ -67,6 +67,30 @@ function getTargetHumidity(week, phase) {
   return 65;
 }
 
+function getSuggestedVolume(index, totalGrowthSessions, maxVol) {
+  // Semaines 1 à 3 (sessions 0..5) -> 5 L
+  if (index < 6) {
+    return Math.min(5, maxVol);
+  }
+  // Semaine 4 jusqu'à mi-croissance -> 10 L
+  const midGrowthCutoff = Math.max(6, Math.ceil(totalGrowthSessions / 2));
+  if (index < midGrowthCutoff) {
+    return Math.min(10, maxVol);
+  }
+  // À partir de mi-croissance -> volume max (15 L par défaut)
+  return maxVol;
+}
+
+function formatMl(val) {
+  const rounded = Math.round(val * 10) / 10;
+  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} ml`;
+}
+
+function formatLiters(val) {
+  const rounded = Math.round(val * 10) / 10;
+  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} L`;
+}
+
 function getPhaseLabel(phase) {
   if (phase === 'growth') return 'Croissance';
   if (phase === 'bloom') return 'Floraison';
@@ -87,10 +111,11 @@ export default function App() {
   const [intervalDays, setIntervalDays] = useState(3.5);
   const [extraGrowth, setExtraGrowth] = useState(0);
   const [doneMap, setDoneMap] = useState({});
+  // Nombre de paliers de litrage validés manuellement (0, 1, 2...)
+  const [unlockedStepCount, setUnlockedStepCount] = useState(0);
   const [filter, setFilter] = useState('all');
   const [savedCultures, setSavedCultures] = useState([]);
 
-  // Modale d'archivage / réinitialisation
   const [resetModalVisible, setResetModalVisible] = useState(false);
   const [harvestGramsInput, setHarvestGramsInput] = useState('');
   const [nextCultureNameInput, setNextCultureNameInput] = useState('');
@@ -120,6 +145,9 @@ export default function App() {
         }
         if (saved.doneMap && typeof saved.doneMap === 'object') {
           setDoneMap(saved.doneMap);
+        }
+        if (typeof saved.unlockedStepCount === 'number' && saved.unlockedStepCount >= 0) {
+          setUnlockedStepCount(saved.unlockedStepCount);
         }
         if (typeof saved.filter === 'string') {
           setFilter(saved.filter);
@@ -151,6 +179,7 @@ export default function App() {
       intervalDays,
       extraGrowth,
       doneMap,
+      unlockedStepCount,
       filter,
       savedCultures,
     });
@@ -164,11 +193,12 @@ export default function App() {
     intervalDays,
     extraGrowth,
     doneMap,
+    unlockedStepCount,
     filter,
     savedCultures,
   ]);
 
-  const vol = useMemo(() => {
+  const maxVol = useMemo(() => {
     const parsed = parseFloat(String(liters).replace(',', '.'));
     return Number.isFinite(parsed) && parsed > 0 ? parsed : 15;
   }, [liters]);
@@ -183,29 +213,69 @@ export default function App() {
       note: `Palissage +${i + 1}`,
     }));
 
-    return [...BASE_GROWTH, ...extra, ...BLOOM_AND_FLUSH].map((item, idx) => {
+    const combined = [...BASE_GROWTH, ...extra, ...BLOOM_AND_FLUSH];
+    const totalGrowthSessions = BASE_GROWTH.length + extra.length;
+
+    const plannedVolumes = combined.map((_, idx) =>
+      getSuggestedVolume(idx, totalGrowthSessions, maxVol)
+    );
+
+    // Repère les index où le planning théorique monte de litrage
+    const stepIndices = [];
+    for (let i = 1; i < plannedVolumes.length; i += 1) {
+      if (plannedVolumes[i] > plannedVolumes[i - 1]) {
+        stepIndices.push({
+          index: i,
+          fromVol: plannedVolumes[i - 1],
+          toVol: plannedVolumes[i],
+        });
+      }
+    }
+
+    // Détermine le litrage effectif en tenant compte des paliers validés manuellement
+    let currentVol = plannedVolumes[0] || maxVol;
+    let nextStepCursor = 0;
+
+    return combined.map((item, idx) => {
       const week = Math.floor(idx / 2) + 1;
+      const nextStep = stepIndices[nextStepCursor] || null;
+      const stepIsUnlocked =
+        Boolean(nextStep) && nextStepCursor < unlockedStepCount;
+
+      if (nextStep && idx >= nextStep.index && stepIsUnlocked) {
+        currentVol = nextStep.toVol;
+        nextStepCursor += 1;
+      }
+
+      const activeNextStep = stepIndices[nextStepCursor] || null;
+      const canValidateStepHere =
+        Boolean(activeNextStep) &&
+        idx === activeNextStep.index &&
+        nextStepCursor >= unlockedStepCount;
+
       return {
         ...item,
         id: `A${idx + 1}`,
         index: idx,
         week,
         humidity: getTargetHumidity(week, item.phase),
+        sessionVol: currentVol,
+        pendingStep: canValidateStepHere ? activeNextStep : null,
         dateLabel: addDays(startDate, idx * intervalDays),
       };
     });
-  }, [startDate, intervalDays, extraGrowth]);
+  }, [startDate, intervalDays, extraGrowth, maxVol, unlockedStepCount]);
 
   const totals = useMemo(() => {
     return schedule.reduce(
       (acc, s) => ({
-        grow: acc.grow + s.grow * vol,
-        bloom: acc.bloom + s.bloom * vol,
-        top: acc.top + s.top * vol,
+        grow: acc.grow + s.grow * s.sessionVol,
+        bloom: acc.bloom + s.bloom * s.sessionVol,
+        top: acc.top + s.top * s.sessionVol,
       }),
       { grow: 0, bloom: 0, top: 0 }
     );
-  }, [schedule, vol]);
+  }, [schedule]);
 
   const filtered = useMemo(() => {
     if (filter === 'all') return schedule;
@@ -214,6 +284,20 @@ export default function App() {
 
   const toggleDone = (id) => {
     setDoneMap((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const handleValidateVolumeStep = (stepInfo) => {
+    Alert.alert(
+      'Valider le passage au litrage supérieur',
+      `Passer de ${formatLiters(stepInfo.fromVol)} à ${formatLiters(stepInfo.toVol)} par arrosage à partir de cette étape ?`,
+      [
+        { text: 'Garder litrage actuel', style: 'cancel' },
+        {
+          text: `Valider ${formatLiters(stepInfo.toVol)}`,
+          onPress: () => setUnlockedStepCount((prev) => prev + 1),
+        },
+      ]
+    );
   };
 
   const openResetModal = () => {
@@ -231,7 +315,8 @@ export default function App() {
     let updatedArchives = savedCultures;
     if (shouldArchive) {
       const parsedGrams = parseFloat(String(gramsRaw || '0').replace(',', '.'));
-      const grams = Number.isFinite(parsedGrams) && parsedGrams >= 0 ? parsedGrams : 0;
+      const grams =
+        Number.isFinite(parsedGrams) && parsedGrams >= 0 ? parsedGrams : 0;
       const doneCount = Object.values(doneMap).filter(Boolean).length;
 
       const archiveEntry = {
@@ -239,7 +324,7 @@ export default function App() {
         name: (cultureName || '').trim() || `Culture #${savedCultures.length + 1}`,
         startDate,
         endDate: freshDate,
-        liters: vol,
+        maxLiters: maxVol,
         intervalDays,
         sessionsDone: doneCount,
         sessionsTotal: schedule.length,
@@ -258,6 +343,7 @@ export default function App() {
     setIntervalDays(3.5);
     setExtraGrowth(0);
     setDoneMap({});
+    setUnlockedStepCount(0);
     setFilter('all');
     setResetModalVisible(false);
   };
@@ -302,7 +388,10 @@ export default function App() {
   const lastGrowthIndex = 7 + extraGrowth;
 
   const totalAllHarvestGrams = useMemo(() => {
-    return savedCultures.reduce((sum, c) => sum + (Number(c.harvestGrams) || 0), 0);
+    return savedCultures.reduce(
+      (sum, c) => sum + (Number(c.harvestGrams) || 0),
+      0
+    );
   }, [savedCultures]);
 
   return (
@@ -310,7 +399,7 @@ export default function App() {
       <StatusBar barStyle="dark-content" backgroundColor="#f0fdf4" />
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.headerRow}>
-          <Text style={styles.title}>🍁 TrackerCanna 🍁 </Text>
+          <Text style={styles.title}>🍓 FraisierTrack Biobizz</Text>
           {activeTab === 'track' && (
             <TouchableOpacity style={styles.resetBtn} onPress={openResetModal}>
               <Text style={styles.resetBtnText}>Réinitialiser</Text>
@@ -352,17 +441,17 @@ export default function App() {
         {activeTab === 'track' ? (
           <>
             <Text style={styles.subtitle}>
-              {cultureName} • 5 pots • {vol} L / arrosage • {schedule.length} sessions (
-              {Math.ceil(schedule.length / 2)} semaines)
+              {cultureName} • 5 pots • Max {formatLiters(maxVol)} • {schedule.length}{' '}
+              sessions ({Math.ceil(schedule.length / 2)} semaines)
             </Text>
 
-            {/* Repère humidité par phase */}
+            {/* Repères humidité & paliers de litrage */}
             <View style={styles.humidityBanner}>
               <Text style={styles.humidityBannerTitle}>
-                Repères humidité cible :
+                Humidité & paliers d'eau progressifs :
               </Text>
               <Text style={styles.humidityBannerText}>
-                Sem. 1–4 : 80 %  •  Sem. 5+ croissance : 65 %  •  Floraison / Rinçage : 55 %
+                Sem. 1–3 : ~5 L (80% hum.) • Sem. 4–mi-crois. : ~10 L (80%→65%) • Suite : {formatLiters(maxVol)} (65% puis 55% flo)
               </Text>
             </View>
 
@@ -380,7 +469,7 @@ export default function App() {
               </View>
               <View style={styles.row}>
                 <View style={styles.inputGroup}>
-                  <Text style={styles.label}>Volume (L)</Text>
+                  <Text style={styles.label}>Volume max (L)</Text>
                   <TextInput
                     style={styles.input}
                     keyboardType="decimal-pad"
@@ -429,19 +518,19 @@ export default function App() {
                 <View style={[styles.totalBox, { backgroundColor: '#dcfce7' }]}>
                   <Text style={styles.totalLabel}>Bio·Grow</Text>
                   <Text style={[styles.totalValue, { color: '#15803d' }]}>
-                    {Math.round(totals.grow)} ml
+                    {formatMl(totals.grow)}
                   </Text>
                 </View>
                 <View style={[styles.totalBox, { backgroundColor: '#ffe4e6' }]}>
                   <Text style={styles.totalLabel}>Bio·Bloom</Text>
                   <Text style={[styles.totalValue, { color: '#be123c' }]}>
-                    {Math.round(totals.bloom)} ml
+                    {formatMl(totals.bloom)}
                   </Text>
                 </View>
                 <View style={[styles.totalBox, { backgroundColor: '#fef3c7' }]}>
                   <Text style={styles.totalLabel}>Top·Max</Text>
                   <Text style={[styles.totalValue, { color: '#b45309' }]}>
-                    {Math.round(totals.top)} ml
+                    {formatMl(totals.top)}
                   </Text>
                 </View>
               </View>
@@ -477,476 +566,23 @@ export default function App() {
               const isDone = Boolean(doneMap[s.id]);
               return (
                 <View key={s.id}>
+                  {s.pendingStep && (
+                    <TouchableOpacity
+                      style={styles.stepGateBanner}
+                      onPress={() => handleValidateVolumeStep(s.pendingStep)}
+                    >
+                      <Text style={styles.stepGateTitle}>
+                        ⚡ Palier suivant : {formatLiters(s.pendingStep.fromVol)} →{' '}
+                        {formatLiters(s.pendingStep.toVol)}
+                      </Text>
+                      <Text style={styles.stepGateSub}>
+                        Appuyer pour valider le passage au litrage supérieur selon la croissance
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+
                   <TouchableOpacity
                     style={[styles.sessionCard, isDone && styles.sessionDone]}
                     onPress={() => toggleDone(s.id)}
                   >
-                    <View style={styles.sessionHeader}>
-                      <View style={styles.rowCenter}>
-                        <Text style={styles.checkbox}>{isDone ? '✅' : '⬜'}</Text>
-                        <Text style={styles.sessionTitle}>
-                          {s.id} • Sem. {s.week} ({s.dateLabel})
-                        </Text>
-                      </View>
-                      <View
-                        style={[
-                          styles.badge,
-                          { backgroundColor: getPhaseColor(s.phase) },
-                        ]}
-                      >
-                        <Text style={styles.badgeText}>
-                          {getPhaseLabel(s.phase)}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <View style={styles.metaLine}>
-                      <Text style={styles.sessionNote}>{s.note}</Text>
-                      <Text style={styles.humidityTag}>
-                        💧 Humidité : {s.humidity}%
-                      </Text>
-                    </View>
-
-                    {s.phase === 'flush' ? (
-                      <Text style={styles.flushText}>
-                        💧 Eau claire uniquement ({vol} L)
-                      </Text>
-                    ) : (
-                      <View style={styles.doseRow}>
-                        <Text style={styles.doseText}>
-                          Grow: {s.grow} ml/L ({(s.grow * vol).toFixed(0)} ml)
-                        </Text>
-                        <Text style={styles.doseText}>
-                          Bloom: {s.bloom} ml/L ({(s.bloom * vol).toFixed(0)} ml)
-                        </Text>
-                        <Text style={styles.doseText}>
-                          Top: {s.top} ml/L ({(s.top * vol).toFixed(0)} ml)
-                        </Text>
-                      </View>
-                    )}
-
-                    {s.isExtra && (
-                      <TouchableOpacity
-                        style={styles.removeBtn}
-                        onPress={() =>
-                          setExtraGrowth((prev) => Math.max(0, prev - 1))
-                        }
-                      >
-                        <Text style={styles.removeBtnText}>× Retirer</Text>
-                      </TouchableOpacity>
-                    )}
-                  </TouchableOpacity>
-
-                  {s.index === lastGrowthIndex &&
-                    filter !== 'bloom' &&
-                    filter !== 'flush' && (
-                      <TouchableOpacity
-                        style={styles.addGrowthBtn}
-                        onPress={() => setExtraGrowth((prev) => prev + 1)}
-                      >
-                        <Text style={styles.addGrowthText}>
-                          + Prolonger croissance (palissage • 3 ml/L Grow • 65% hum.)
-                        </Text>
-                      </TouchableOpacity>
-                    )}
-                </View>
-              );
-            })}
-
-            {/* Tableau récapitulatif */}
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Récapitulatif calendrier</Text>
-              <View style={styles.tableHeader}>
-                <Text style={[styles.th, { flex: 0.9 }]}>ID</Text>
-                <Text style={[styles.th, { flex: 1.1 }]}>Date</Text>
-                <Text style={[styles.th, { flex: 0.9 }]}>Hum.</Text>
-                <Text style={[styles.th, { flex: 1 }]}>Grow</Text>
-                <Text style={[styles.th, { flex: 1 }]}>Bloom</Text>
-                <Text style={[styles.th, { flex: 1 }]}>Top</Text>
-              </View>
-              {schedule.map((s) => (
-                <View key={`t-${s.id}`} style={styles.tableRow}>
-                  <Text style={[styles.td, { flex: 0.9, fontWeight: '700' }]}>
-                    {s.id}
-                  </Text>
-                  <Text style={[styles.td, { flex: 1.1 }]}>{s.dateLabel}</Text>
-                  <Text style={[styles.td, { flex: 0.9 }]}>{s.humidity}%</Text>
-                  <Text style={[styles.td, { flex: 1 }]}>{s.grow * vol} ml</Text>
-                  <Text style={[styles.td, { flex: 1 }]}>{s.bloom * vol} ml</Text>
-                  <Text style={[styles.td, { flex: 1 }]}>{s.top * vol} ml</Text>
-                </View>
-              ))}
-            </View>
-          </>
-        ) : (
-          /* Page séparée : Historique des cultures & grammes récoltés */
-          <View>
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Historique des cultures</Text>
-              <Text style={styles.archiveSummary}>
-                {savedCultures.length} culture(s) enregistrée(s) • Total récolté :{' '}
-                <Text style={{ fontWeight: '800', color: '#15803d' }}>
-                  {totalAllHarvestGrams} g
-                </Text>
-              </Text>
-            </View>
-
-            {savedCultures.length === 0 ? (
-              <View style={styles.card}>
-                <Text style={styles.emptyArchiveText}>
-                  Aucune culture archivée pour l’instant. Quand tu cliques sur
-                  « Réinitialiser » dans le suivi, tu pourras enregistrer la culture
-                  terminée avec ses grammes récoltés.
-                </Text>
-              </View>
-            ) : (
-              savedCultures.map((c) => (
-                <View key={c.id} style={styles.archiveCard}>
-                  <View style={styles.archiveTop}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.archiveTitle}>{c.name}</Text>
-                      <Text style={styles.archiveDates}>
-                        Du {c.startDate} au {c.endDate} • {c.liters} L / {c.intervalDays} j
-                      </Text>
-                    </View>
-                    <View style={styles.harvestBadge}>
-                      <Text style={styles.harvestBadgeText}>
-                        {c.harvestGrams} g
-                      </Text>
-                    </View>
-                  </View>
-
-                  <Text style={styles.archiveDetail}>
-                    Sessions cochées : {c.sessionsDone}/{c.sessionsTotal}
-                  </Text>
-                  <Text style={styles.archiveDetail}>
-                    Engrais prévus : Grow {c.totalGrowMl} ml • Bloom {c.totalBloomMl} ml • Top{' '}
-                    {c.totalTopMl} ml
-                  </Text>
-
-                  <TouchableOpacity
-                    style={styles.deleteArchiveBtn}
-                    onPress={() => deleteSavedCulture(c.id)}
-                  >
-                    <Text style={styles.deleteArchiveText}>Supprimer</Text>
-                  </TouchableOpacity>
-                </View>
-              ))
-            )}
-          </View>
-        )}
-      </ScrollView>
-
-      {/* Modale de clôture & enregistrement des grammes avant réinitialisation */}
-      <Modal
-        visible={resetModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setResetModalVisible(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Clôturer & nouvelle culture</Text>
-            <Text style={styles.modalDesc}>
-              Enregistre {cultureName} dans l’onglet Cultures avec le poids récolté, puis
-              réinitialise le suivi.
-            </Text>
-
-            <Text style={styles.label}>Grammes récoltés sur cette culture (g)</Text>
-            <TextInput
-              style={styles.input}
-              keyboardType="decimal-pad"
-              value={harvestGramsInput}
-              onChangeText={setHarvestGramsInput}
-              placeholder="Ex. 420"
-            />
-
-            <Text style={[styles.label, { marginTop: 10 }]}>
-              Nom de la prochaine culture
-            </Text>
-            <TextInput
-              style={styles.input}
-              value={nextCultureNameInput}
-              onChangeText={setNextCultureNameInput}
-              placeholder="Ex. Culture #2"
-            />
-
-            <TouchableOpacity
-              style={styles.modalPrimaryBtn}
-              onPress={confirmArchiveAndReset}
-            >
-              <Text style={styles.modalPrimaryBtnText}>
-                Enregistrer dans Cultures & réinitialiser
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.modalSecondaryBtn}
-              onPress={confirmResetWithoutArchive}
-            >
-              <Text style={styles.modalSecondaryBtnText}>
-                Réinitialiser sans enregistrer
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.modalCancelBtn}
-              onPress={() => setResetModalVisible(false)}
-            >
-              <Text style={styles.modalCancelBtnText}>Annuler</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-    </SafeAreaView>
-  );
-}
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f0fdf4' },
-  container: { padding: 14, paddingBottom: 40 },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  title: { fontSize: 22, fontWeight: '800', color: '#14532d' },
-  resetBtn: {
-    backgroundColor: '#be123c',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  resetBtnText: { color: '#fff', fontSize: 12, fontWeight: '700' },
-  navRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 10,
-    marginBottom: 8,
-  },
-  navTab: {
-    flex: 1,
-    paddingVertical: 9,
-    borderRadius: 10,
-    backgroundColor: '#dcfce7',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#bbf7d0',
-  },
-  navTabActive: {
-    backgroundColor: '#15803d',
-    borderColor: '#15803d',
-  },
-  navTabText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#14532d',
-  },
-  navTabTextActive: {
-    color: '#ffffff',
-  },
-  subtitle: { fontSize: 13, color: '#166534', marginTop: 2, marginBottom: 10 },
-  humidityBanner: {
-    backgroundColor: '#e0f2fe',
-    borderWidth: 1,
-    borderColor: '#bae6fd',
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 12,
-  },
-  humidityBannerTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#0369a1',
-    marginBottom: 2,
-  },
-  humidityBannerText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#0c4a6e',
-  },
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 12,
-    elevation: 2,
-  },
-  sectionTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#111827',
-    marginBottom: 8,
-  },
-  row: { flexDirection: 'row', gap: 10 },
-  rowCenter: { flexDirection: 'row', alignItems: 'center' },
-  inputGroup: { flex: 1 },
-  label: { fontSize: 12, color: '#4b5563', marginBottom: 4 },
-  input: {
-    borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    fontSize: 14,
-    backgroundColor: '#f9fafb',
-    color: '#111827',
-  },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: '#e5e7eb',
-  },
-  chipActive: { backgroundColor: '#15803d' },
-  chipText: { fontSize: 12, fontWeight: '600', color: '#374151' },
-  chipTextActive: { color: '#fff' },
-  totalsRow: { flexDirection: 'row', gap: 8 },
-  totalBox: { flex: 1, borderRadius: 8, padding: 8, alignItems: 'center' },
-  totalLabel: { fontSize: 11, fontWeight: '600', color: '#374151' },
-  totalValue: { fontSize: 15, fontWeight: '800', marginTop: 2 },
-  sessionCard: {
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 8,
-    borderLeftWidth: 4,
-    borderLeftColor: '#15803d',
-  },
-  sessionDone: { opacity: 0.6 },
-  sessionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  checkbox: { fontSize: 16, marginRight: 6 },
-  sessionTitle: { fontSize: 14, fontWeight: '700', color: '#111827' },
-  badge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },
-  badgeText: { color: '#fff', fontSize: 10, fontWeight: '700' },
-  metaLine: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 4,
-    gap: 8,
-  },
-  sessionNote: { fontSize: 12, color: '#6b7280', flex: 1 },
-  humidityTag: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#0369a1',
-  },
-  doseRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 6 },
-  doseText: { fontSize: 12, fontWeight: '600', color: '#1f2937' },
-  flushText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#0369a1',
-    marginTop: 6,
-  },
-  removeBtn: { alignSelf: 'flex-end', marginTop: 6 },
-  removeBtnText: { fontSize: 12, color: '#be123c', fontWeight: '700' },
-  addGrowthBtn: {
-    backgroundColor: '#dcfce7',
-    borderWidth: 1,
-    borderColor: '#15803d',
-    borderStyle: 'dashed',
-    borderRadius: 10,
-    padding: 10,
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  addGrowthText: { color: '#15803d', fontWeight: '700', fontSize: 12 },
-  tableHeader: {
-    flexDirection: 'row',
-    borderBottomWidth: 1,
-    borderBottomColor: '#d1d5db',
-    paddingBottom: 4,
-    marginBottom: 4,
-  },
-  th: { fontSize: 11, fontWeight: '700', color: '#374151' },
-  tableRow: {
-    flexDirection: 'row',
-    paddingVertical: 4,
-    borderBottomWidth: 0.5,
-    borderBottomColor: '#f3f4f6',
-  },
-  td: { fontSize: 11, color: '#1f2937' },
-  archiveSummary: { fontSize: 13, color: '#374151' },
-  emptyArchiveText: { fontSize: 13, color: '#6b7280', lineHeight: 19 },
-  archiveCard: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 10,
-    borderLeftWidth: 4,
-    borderLeftColor: '#15803d',
-    elevation: 2,
-  },
-  archiveTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: 8,
-    marginBottom: 6,
-  },
-  archiveTitle: { fontSize: 15, fontWeight: '800', color: '#111827' },
-  archiveDates: { fontSize: 12, color: '#6b7280', marginTop: 2 },
-  harvestBadge: {
-    backgroundColor: '#dcfce7',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
-  },
-  harvestBadgeText: { fontSize: 13, fontWeight: '800', color: '#15803d' },
-  archiveDetail: { fontSize: 12, color: '#374151', marginTop: 2 },
-  deleteArchiveBtn: { alignSelf: 'flex-end', marginTop: 8 },
-  deleteArchiveText: { fontSize: 12, fontWeight: '700', color: '#be123c' },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'center',
-    padding: 18,
-  },
-  modalCard: {
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    padding: 16,
-  },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#111827',
-    marginBottom: 6,
-  },
-  modalDesc: {
-    fontSize: 13,
-    color: '#4b5563',
-    marginBottom: 12,
-    lineHeight: 18,
-  },
-  modalPrimaryBtn: {
-    backgroundColor: '#15803d',
-    borderRadius: 10,
-    paddingVertical: 11,
-    alignItems: 'center',
-    marginTop: 14,
-  },
-  modalPrimaryBtnText: { color: '#fff', fontWeight: '700', fontSize: 13 },
-  modalSecondaryBtn: {
-    backgroundColor: '#fee2e2',
-    borderRadius: 10,
-    paddingVertical: 10,
-    alignItems: 'center',
-    marginTop: 8,
-  },
-  modalSecondaryBtnText: { color: '#be123c', fontWeight: '700', fontSize: 13 },
-  modalCancelBtn: {
-    paddingVertical: 9,
-    alignItems: 'center',
-    marginTop: 6,
-  },
-  modalCancelBtnText: { color: '#4b5563', fontWeight: '600', fontSize: 13 },
-});
+                    <View styl
