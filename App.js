@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   StyleSheet,
   Text,
@@ -8,7 +8,15 @@ import {
   TextInput,
   SafeAreaView,
   StatusBar,
+  Alert,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const STORAGE_KEY = '@fraisiertrack_biobizz_save_v1';
+
+function getTodayStr() {
+  return new Date().toISOString().split('T')[0];
+}
 
 function addDays(dateStr, days) {
   const d = new Date(dateStr + 'T09:00:00');
@@ -20,13 +28,96 @@ function addDays(dateStr, days) {
 }
 
 export default function App() {
-  const today = new Date().toISOString().split('T')[0];
+  const today = getTodayStr();
   const [startDate, setStartDate] = useState(today);
   const [liters, setLiters] = useState('15');
   const [intervalDays, setIntervalDays] = useState(3.5);
   const [extraGrowth, setExtraGrowth] = useState(0);
   const [doneMap, setDoneMap] = useState({});
   const [filter, setFilter] = useState('all');
+  const [isLoaded, setIsLoaded] = useState(false);
+
+  // Chargement des données sauvegardées au démarrage
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        const raw = await AsyncStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const saved = JSON.parse(raw);
+          if (typeof saved.startDate === 'string') setStartDate(saved.startDate);
+          if (typeof saved.liters === 'string') setLiters(saved.liters);
+          if (typeof saved.intervalDays === 'number') setIntervalDays(saved.intervalDays);
+          if (typeof saved.extraGrowth === 'number') setExtraGrowth(saved.extraGrowth);
+          if (saved.doneMap && typeof saved.doneMap === 'object') setDoneMap(saved.doneMap);
+          if (typeof saved.filter === 'string') setFilter(saved.filter);
+        }
+      } catch (e) {
+        console.log('Erreur chargement AsyncStorage:', e);
+      } finally {
+        setIsLoaded(true);
+      }
+    };
+    loadData();
+  }, []);
+
+  // Sauvegarde automatique à chaque modification
+  useEffect(() => {
+    if (!isLoaded) return;
+    const saveData = async () => {
+      try {
+        const payload = {
+          startDate,
+          liters,
+          intervalDays,
+          extraGrowth,
+          doneMap,
+          filter,
+        };
+        await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch (e) {
+        console.log('Erreur sauvegarde AsyncStorage:', e);
+      }
+    };
+    saveData();
+  }, [startDate, liters, intervalDays, extraGrowth, doneMap, filter, isLoaded]);
+
+  const resetCulture = () => {
+    Alert.alert(
+      'Nouvelle culture',
+      'Réinitialiser les cases cochées, prolongations et paramètres pour démarrer une nouvelle culture ?',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Réinitialiser',
+          style: 'destructive',
+          onPress: async () => {
+            const freshDate = getTodayStr();
+            setStartDate(freshDate);
+            setLiters('15');
+            setIntervalDays(3.5);
+            setExtraGrowth(0);
+            setDoneMap({});
+            setFilter('all');
+            try {
+              await AsyncStorage.setItem(
+                STORAGE_KEY,
+                JSON.stringify({
+                  startDate: freshDate,
+                  liters: '15',
+                  intervalDays: 3.5,
+                  extraGrowth: 0,
+                  doneMap: {},
+                  filter: 'all',
+                })
+              );
+            } catch (e) {
+              console.log('Erreur reset AsyncStorage:', e);
+            }
+          },
+        },
+      ]
+    );
+  };
 
   const vol = parseFloat(liters) || 15;
 
@@ -41,7 +132,6 @@ export default function App() {
       { phase: 'growth', grow: 3, bloom: 0, top: 0, note: 'Pré-flo' },
       { phase: 'growth', grow: 3, bloom: 0, top: 0, note: 'Fin croissance' },
     ];
-
     const extra = Array.from({ length: extraGrowth }, (_, i) => ({
       phase: 'growth',
       grow: 3,
@@ -50,7 +140,6 @@ export default function App() {
       isExtra: true,
       note: `Palissage +${i + 1}`,
     }));
-
     const bloomAndFlush = [
       { phase: 'bloom', grow: 2, bloom: 1, top: 1, note: 'Transition flo' },
       { phase: 'bloom', grow: 2, bloom: 1, top: 1, note: 'Début flo' },
@@ -63,7 +152,6 @@ export default function App() {
       { phase: 'flush', grow: 0, bloom: 0, top: 0, note: 'Rinçage eau claire' },
       { phase: 'flush', grow: 0, bloom: 0, top: 0, note: 'Rinçage final' },
     ];
-
     return [...baseGrowth, ...extra, ...bloomAndFlush].map((item, idx) => ({
       ...item,
       id: `A${idx + 1}`,
@@ -84,9 +172,7 @@ export default function App() {
     );
   }, [schedule, vol]);
 
-  const filtered = schedule.filter((s) =>
-    filter === 'all' ? true : s.phase === filter
-  );
+  const filtered = schedule.filter((s) => (filter === 'all' ? true : s.phase === filter));
 
   const toggleDone = (id) => {
     setDoneMap((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -112,7 +198,13 @@ export default function App() {
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" backgroundColor="#f0fdf4" />
       <ScrollView contentContainerStyle={styles.container}>
-        <Text style={styles.title}>🍓 FraisierTrack Biobizz</Text>
+        <View style={styles.headerRow}>
+          <Text style={styles.title}>🍓 FraisierTrack Biobizz</Text>
+          <TouchableOpacity style={styles.resetBtn} onPress={resetCulture}>
+            <Text style={styles.resetBtnText}>Réinitialiser</Text>
+          </TouchableOpacity>
+        </View>
+
         <Text style={styles.subtitle}>
           5 pots • {vol} L / arrosage • {schedule.length} sessions (
           {Math.ceil(schedule.length / 2)} semaines)
@@ -140,7 +232,6 @@ export default function App() {
               />
             </View>
           </View>
-
           <Text style={[styles.label, { marginTop: 10 }]}>
             Intervalle d'arrosage
           </Text>
@@ -148,16 +239,12 @@ export default function App() {
             {[3, 3.5, 4].map((val) => (
               <TouchableOpacity
                 key={val}
-                style={[
-                  styles.chip,
-                  intervalDays === val && styles.chipActive,
-                ]}
-                onPress={() => setIntervalDays(val)}>
+                style={[styles.chip, intervalDays === val && styles.chipActive]}
+                onPress={() => setIntervalDays(val)}
+              >
                 <Text
-                  style={[
-                    styles.chipText,
-                    intervalDays === val && styles.chipTextActive,
-                  ]}>
+                  style={[styles.chipText, intervalDays === val && styles.chipTextActive]}
+                >
                   {val} jours
                 </Text>
               </TouchableOpacity>
@@ -203,12 +290,9 @@ export default function App() {
             <TouchableOpacity
               key={f.k}
               style={[styles.chip, filter === f.k && styles.chipActive]}
-              onPress={() => setFilter(f.k)}>
-              <Text
-                style={[
-                  styles.chipText,
-                  filter === f.k && styles.chipTextActive,
-                ]}>
+              onPress={() => setFilter(f.k)}
+            >
+              <Text style={[styles.chipText, filter === f.k && styles.chipTextActive]}>
                 {f.l}
               </Text>
             </TouchableOpacity>
@@ -222,7 +306,8 @@ export default function App() {
             <View key={s.id}>
               <TouchableOpacity
                 style={[styles.sessionCard, isDone && styles.sessionDone]}
-                onPress={() => toggleDone(s.id)}>
+                onPress={() => toggleDone(s.id)}
+              >
                 <View style={styles.sessionHeader}>
                   <View style={styles.rowCenter}>
                     <Text style={styles.checkbox}>{isDone ? '✅' : '⬜'}</Text>
@@ -234,15 +319,12 @@ export default function App() {
                     style={[
                       styles.badge,
                       { backgroundColor: getPhaseColor(s.phase) },
-                    ]}>
-                    <Text style={styles.badgeText}>
-                      {getPhaseLabel(s.phase)}
-                    </Text>
+                    ]}
+                  >
+                    <Text style={styles.badgeText}>{getPhaseLabel(s.phase)}</Text>
                   </View>
                 </View>
-
                 <Text style={styles.sessionNote}>{s.note}</Text>
-
                 {s.phase === 'flush' ? (
                   <Text style={styles.flushText}>
                     💧 Eau claire uniquement ({vol} L)
@@ -260,28 +342,29 @@ export default function App() {
                     </Text>
                   </View>
                 )}
-
                 {s.isExtra && (
                   <TouchableOpacity
                     style={styles.removeBtn}
-                    onPress={() =>
-                      setExtraGrowth((prev) => Math.max(0, prev - 1))
-                    }>
+                    onPress={() => setExtraGrowth((prev) => Math.max(0, prev - 1))}
+                  >
                     <Text style={styles.removeBtnText}>× Retirer</Text>
                   </TouchableOpacity>
                 )}
               </TouchableOpacity>
 
               {/* Bouton + après la fin de croissance */}
-              {s.index === lastGrowthIndex && filter !== 'bloom' && filter !== 'flush' && (
-                <TouchableOpacity
-                  style={styles.addGrowthBtn}
-                  onPress={() => setExtraGrowth((prev) => prev + 1)}>
-                  <Text style={styles.addGrowthText}>
-                    + Prolonger croissance (palissage • 3 ml/L Grow)
-                  </Text>
-                </TouchableOpacity>
-              )}
+              {s.index === lastGrowthIndex &&
+                filter !== 'bloom' &&
+                filter !== 'flush' && (
+                  <TouchableOpacity
+                    style={styles.addGrowthBtn}
+                    onPress={() => setExtraGrowth((prev) => prev + 1)}
+                  >
+                    <Text style={styles.addGrowthText}>
+                      + Prolonger croissance (palissage • 3 ml/L Grow)
+                    </Text>
+                  </TouchableOpacity>
+                )}
             </View>
           );
         })}
@@ -302,15 +385,9 @@ export default function App() {
                 {s.id}
               </Text>
               <Text style={[styles.td, { flex: 1.2 }]}>{s.dateLabel}</Text>
-              <Text style={[styles.td, { flex: 1 }]}>
-                {s.grow * vol} ml
-              </Text>
-              <Text style={[styles.td, { flex: 1 }]}>
-                {s.bloom * vol} ml
-              </Text>
-              <Text style={[styles.td, { flex: 1 }]}>
-                {s.top * vol} ml
-              </Text>
+              <Text style={[styles.td, { flex: 1 }]}>{s.grow * vol} ml</Text>
+              <Text style={[styles.td, { flex: 1 }]}>{s.bloom * vol} ml</Text>
+              <Text style={[styles.td, { flex: 1 }]}>{s.top * vol} ml</Text>
             </View>
           ))}
         </View>
@@ -322,116 +399,24 @@ export default function App() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#f0fdf4' },
   container: { padding: 14, paddingBottom: 40 },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   title: { fontSize: 22, fontWeight: '800', color: '#14532d' },
-  subtitle: { fontSize: 13, color: '#166534', marginBottom: 12 },
+  resetBtn: {
+    backgroundColor: '#be123c',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  resetBtnText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  subtitle: { fontSize: 13, color: '#166534', marginTop: 2, marginBottom: 12 },
   card: {
     backgroundColor: '#fff',
     borderRadius: 12,
     padding: 12,
-    marginBottom: 12,
-    elevation: 2,
-  },
-  sectionTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#111827',
-    marginBottom: 8,
-  },
-  row: { flexDirection: 'row', gap: 10 },
-  rowCenter: { flexDirection: 'row', alignItems: 'center' },
-  inputGroup: { flex: 1 },
-  label: { fontSize: 12, color: '#4b5563', marginBottom: 4 },
-  input: {
-    borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    fontSize: 14,
-    backgroundColor: '#f9fafb',
-  },
-  chipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 12,
-  },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: '#e5e7eb',
-  },
-  chipActive: { backgroundColor: '#15803d' },
-  chipText: { fontSize: 12, fontWeight: '600', color: '#374151' },
-  chipTextActive: { color: '#fff' },
-  totalsRow: { flexDirection: 'row', gap: 8 },
-  totalBox: {
-    flex: 1,
-    borderRadius: 8,
-    padding: 8,
-    alignItems: 'center',
-  },
-  totalLabel: { fontSize: 11, fontWeight: '600', color: '#374151' },
-  totalValue: { fontSize: 15, fontWeight: '800', marginTop: 2 },
-  sessionCard: {
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 8,
-    borderLeftWidth: 4,
-    borderLeftColor: '#15803d',
-  },
-  sessionDone: { opacity: 0.6 },
-  sessionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  checkbox: { fontSize: 16, marginRight: 6 },
-  sessionTitle: { fontSize: 14, fontWeight: '700', color: '#111827' },
-  badge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },
-  badgeText: { color: '#fff', fontSize: 10, fontWeight: '700' },
-  sessionNote: { fontSize: 12, color: '#6b7280', marginTop: 4 },
-  doseRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    marginTop: 6,
-  },
-  doseText: { fontSize: 12, fontWeight: '600', color: '#1f2937' },
-  flushText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#0369a1',
-    marginTop: 6,
-  },
-  removeBtn: { alignSelf: 'flex-end', marginTop: 6 },
-  removeBtnText: { fontSize: 12, color: '#be123c', fontWeight: '700' },
-  addGrowthBtn: {
-    backgroundColor: '#dcfce7',
-    borderWidth: 1,
-    borderColor: '#15803d',
-    borderStyle: 'dashed',
-    borderRadius: 10,
-    padding: 10,
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  addGrowthText: { color: '#15803d', fontWeight: '700', fontSize: 12 },
-  tableHeader: {
-    flexDirection: 'row',
-    borderBottomWidth: 1,
-    borderBottomColor: '#d1d5db',
-    paddingBottom: 4,
-    marginBottom: 4,
-  },
-  th: { fontSize: 11, fontWeight: '700', color: '#374151' },
-  tableRow: {
-    flexDirection: 'row',
-    paddingVertical: 4,
-    borderBottomWidth: 0.5,
-    borderBottomColor: '#f3f4f6',
-  },
-  td: { fontSize: 11, color: '#1f2937' },
-});
+
+    
