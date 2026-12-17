@@ -16,27 +16,27 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 const STORAGE_KEY = '@fraisiertrack_biobizz_save_v3';
 
 const BASE_GROWTH = [
-  { phase: 'growth', grow: 1, bloom: 0, top: 0, note: 'Début croissance' },
+  { phase: 'growth', grow: 1, bloom: 0, top: 0, note: 'Debut croissance' },
   { phase: 'growth', grow: 1, bloom: 0, top: 0, note: 'Croissance' },
   { phase: 'growth', grow: 2, bloom: 0, top: 0, note: 'Croissance' },
   { phase: 'growth', grow: 2, bloom: 0, top: 0, note: 'Croissance' },
   { phase: 'growth', grow: 2, bloom: 0, top: 0, note: 'Croissance' },
   { phase: 'growth', grow: 3, bloom: 0, top: 0, note: 'Pic croissance' },
-  { phase: 'growth', grow: 3, bloom: 0, top: 0, note: 'Pré-flo' },
+  { phase: 'growth', grow: 3, bloom: 0, top: 0, note: 'Pre-flo' },
   { phase: 'growth', grow: 3, bloom: 0, top: 0, note: 'Fin croissance' },
 ];
 
 const BLOOM_AND_FLUSH = [
   { phase: 'bloom', grow: 2, bloom: 1, top: 1, note: 'Transition flo' },
-  { phase: 'bloom', grow: 2, bloom: 1, top: 1, note: 'Début flo' },
+  { phase: 'bloom', grow: 2, bloom: 1, top: 1, note: 'Debut flo' },
   { phase: 'bloom', grow: 2, bloom: 2, top: 1, note: 'Floraison' },
   { phase: 'bloom', grow: 1, bloom: 2, top: 2, note: 'Floraison' },
   { phase: 'bloom', grow: 1, bloom: 3, top: 2, note: 'Pleine flo' },
   { phase: 'bloom', grow: 1, bloom: 3, top: 3, note: 'Pleine flo' },
   { phase: 'bloom', grow: 0, bloom: 3, top: 3, note: 'Fin flo' },
   { phase: 'bloom', grow: 0, bloom: 3, top: 3, note: 'Fin flo' },
-  { phase: 'flush', grow: 0, bloom: 0, top: 0, note: 'Rinçage eau claire' },
-  { phase: 'flush', grow: 0, bloom: 0, top: 0, note: 'Rinçage final' },
+  { phase: 'flush', grow: 0, bloom: 0, top: 0, note: 'Rincage eau claire' },
+  { phase: 'flush', grow: 0, bloom: 0, top: 0, note: 'Rincage final' },
 ];
 
 function getTodayStr() {
@@ -68,16 +68,13 @@ function getTargetHumidity(week, phase) {
 }
 
 function getSuggestedVolume(index, totalGrowthSessions, maxVol) {
-  // Semaines 1 à 3 (sessions 0..5) -> 5 L
   if (index < 6) {
     return Math.min(5, maxVol);
   }
-  // Semaine 4 jusqu'à mi-croissance -> 10 L
   const midGrowthCutoff = Math.max(6, Math.ceil(totalGrowthSessions / 2));
   if (index < midGrowthCutoff) {
     return Math.min(10, maxVol);
   }
-  // À partir de mi-croissance -> volume max (15 L par défaut)
   return maxVol;
 }
 
@@ -94,7 +91,7 @@ function formatLiters(val) {
 function getPhaseLabel(phase) {
   if (phase === 'growth') return 'Croissance';
   if (phase === 'bloom') return 'Floraison';
-  return 'Rinçage';
+  return 'Rincage';
 }
 
 function getPhaseColor(phase) {
@@ -104,14 +101,13 @@ function getPhaseColor(phase) {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('track'); // 'track' | 'cultures'
+  const [activeTab, setActiveTab] = useState('track');
   const [cultureName, setCultureName] = useState('Culture #1');
   const [startDate, setStartDate] = useState(getTodayStr);
   const [liters, setLiters] = useState('15');
   const [intervalDays, setIntervalDays] = useState(3.5);
   const [extraGrowth, setExtraGrowth] = useState(0);
   const [doneMap, setDoneMap] = useState({});
-  // Nombre de paliers de litrage validés manuellement (0, 1, 2...)
   const [unlockedStepCount, setUnlockedStepCount] = useState(0);
   const [filter, setFilter] = useState('all');
   const [savedCultures, setSavedCultures] = useState([]);
@@ -220,7 +216,6 @@ export default function App() {
       getSuggestedVolume(idx, totalGrowthSessions, maxVol)
     );
 
-    // Repère les index où le planning théorique monte de litrage
     const stepIndices = [];
     for (let i = 1; i < plannedVolumes.length; i += 1) {
       if (plannedVolumes[i] > plannedVolumes[i - 1]) {
@@ -232,7 +227,6 @@ export default function App() {
       }
     }
 
-    // Détermine le litrage effectif en tenant compte des paliers validés manuellement
     let currentVol = plannedVolumes[0] || maxVol;
     let nextStepCursor = 0;
 
@@ -288,8 +282,8 @@ export default function App() {
 
   const handleValidateVolumeStep = (stepInfo) => {
     Alert.alert(
-      'Valider le passage au litrage supérieur',
-      `Passer de ${formatLiters(stepInfo.fromVol)} à ${formatLiters(stepInfo.toVol)} par arrosage à partir de cette étape ?`,
+      'Valider le passage au litrage superieur',
+      `Passer de ${formatLiters(stepInfo.fromVol)} a ${formatLiters(stepInfo.toVol)} par arrosage a partir de cette etape ?`,
       [
         { text: 'Garder litrage actuel', style: 'cancel' },
         {
@@ -354,8 +348,8 @@ export default function App() {
 
   const confirmResetWithoutArchive = () => {
     Alert.alert(
-      'Réinitialiser sans enregistrer',
-      'Effacer la culture en cours sans l’ajouter à l’historique ?',
+      'Reinitialiser sans enregistrer',
+      'Effacer la culture en cours sans l ajouter a l historique ?',
       [
         { text: 'Annuler', style: 'cancel' },
         {
@@ -370,7 +364,7 @@ export default function App() {
   const deleteSavedCulture = (id) => {
     Alert.alert(
       'Supprimer cette culture',
-      'Retirer cette fiche de l’historique des cultures ?',
+      'Retirer cette fiche de l historique des cultures ?',
       [
         { text: 'Annuler', style: 'cancel' },
         {
@@ -399,15 +393,14 @@ export default function App() {
       <StatusBar barStyle="dark-content" backgroundColor="#f0fdf4" />
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.headerRow}>
-          <Text style={styles.title}>🍓 FraisierTrack Biobizz</Text>
+          <Text style={styles.title}>FraisierTrack Biobizz</Text>
           {activeTab === 'track' && (
             <TouchableOpacity style={styles.resetBtn} onPress={openResetModal}>
-              <Text style={styles.resetBtnText}>Réinitialiser</Text>
+              <Text style={styles.resetBtnText}>Reinitialiser</Text>
             </TouchableOpacity>
           )}
         </View>
 
-        {/* Navigation entre Suivi et page Cultures */}
         <View style={styles.navRow}>
           <TouchableOpacity
             style={[styles.navTab, activeTab === 'track' && styles.navTabActive]}
@@ -429,160 +422,5 @@ export default function App() {
           >
             <Text
               style={[
-                styles.navTabText,
-                activeTab === 'cultures' && styles.navTabTextActive,
-              ]}
-            >
-              Cultures ({savedCultures.length})
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {activeTab === 'track' ? (
-          <>
-            <Text style={styles.subtitle}>
-              {cultureName} • 5 pots • Max {formatLiters(maxVol)} • {schedule.length}{' '}
-              sessions ({Math.ceil(schedule.length / 2)} semaines)
-            </Text>
-
-            {/* Repères humidité & paliers de litrage */}
-            <View style={styles.humidityBanner}>
-              <Text style={styles.humidityBannerTitle}>
-                Humidité & paliers d'eau progressifs :
-              </Text>
-              <Text style={styles.humidityBannerText}>
-                Sem. 1–3 : ~5 L (80% hum.) • Sem. 4–mi-crois. : ~10 L (80%→65%) • Suite : {formatLiters(maxVol)} (65% puis 55% flo)
-              </Text>
-            </View>
-
-            {/* Paramètres */}
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Paramètres</Text>
-              <View style={{ marginBottom: 10 }}>
-                <Text style={styles.label}>Nom de la culture en cours</Text>
-                <TextInput
-                  style={styles.input}
-                  value={cultureName}
-                  onChangeText={setCultureName}
-                  placeholder="Ex. Culture #1"
-                />
-              </View>
-              <View style={styles.row}>
-                <View style={styles.inputGroup}>
-                  <Text style={styles.label}>Volume max (L)</Text>
-                  <TextInput
-                    style={styles.input}
-                    keyboardType="decimal-pad"
-                    value={liters}
-                    onChangeText={setLiters}
-                  />
-                </View>
-                <View style={styles.inputGroup}>
-                  <Text style={styles.label}>Début (AAAA-MM-JJ)</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={startDate}
-                    onChangeText={setStartDate}
-                  />
-                </View>
-              </View>
-              <Text style={[styles.label, { marginTop: 10 }]}>
-                Intervalle d'arrosage
-              </Text>
-              <View style={styles.chipRow}>
-                {[3, 3.5, 4].map((val) => (
-                  <TouchableOpacity
-                    key={String(val)}
-                    style={[styles.chip, intervalDays === val && styles.chipActive]}
-                    onPress={() => setIntervalDays(val)}
-                  >
-                    <Text
-                      style={[
-                        styles.chipText,
-                        intervalDays === val && styles.chipTextActive,
-                      ]}
-                    >
-                      {val} jours
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-
-            {/* Totaux */}
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>
-                Totaux d'engrais ({completedCount}/{schedule.length} faits)
-              </Text>
-              <View style={styles.totalsRow}>
-                <View style={[styles.totalBox, { backgroundColor: '#dcfce7' }]}>
-                  <Text style={styles.totalLabel}>Bio·Grow</Text>
-                  <Text style={[styles.totalValue, { color: '#15803d' }]}>
-                    {formatMl(totals.grow)}
-                  </Text>
-                </View>
-                <View style={[styles.totalBox, { backgroundColor: '#ffe4e6' }]}>
-                  <Text style={styles.totalLabel}>Bio·Bloom</Text>
-                  <Text style={[styles.totalValue, { color: '#be123c' }]}>
-                    {formatMl(totals.bloom)}
-                  </Text>
-                </View>
-                <View style={[styles.totalBox, { backgroundColor: '#fef3c7' }]}>
-                  <Text style={styles.totalLabel}>Top·Max</Text>
-                  <Text style={[styles.totalValue, { color: '#b45309' }]}>
-                    {formatMl(totals.top)}
-                  </Text>
-                </View>
-              </View>
-            </View>
-
-            {/* Filtres */}
-            <View style={styles.chipRow}>
-              {[
-                { k: 'all', l: 'Tout' },
-                { k: 'growth', l: 'Croissance' },
-                { k: 'bloom', l: 'Floraison' },
-                { k: 'flush', l: 'Rinçage' },
-              ].map((f) => (
-                <TouchableOpacity
-                  key={f.k}
-                  style={[styles.chip, filter === f.k && styles.chipActive]}
-                  onPress={() => setFilter(f.k)}
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      filter === f.k && styles.chipTextActive,
-                    ]}
-                  >
-                    {f.l}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {/* Liste des arrosages */}
-            {filtered.map((s) => {
-              const isDone = Boolean(doneMap[s.id]);
-              return (
-                <View key={s.id}>
-                  {s.pendingStep && (
-                    <TouchableOpacity
-                      style={styles.stepGateBanner}
-                      onPress={() => handleValidateVolumeStep(s.pendingStep)}
-                    >
-                      <Text style={styles.stepGateTitle}>
-                        ⚡ Palier suivant : {formatLiters(s.pendingStep.fromVol)} →{' '}
-                        {formatLiters(s.pendingStep.toVol)}
-                      </Text>
-                      <Text style={styles.stepGateSub}>
-                        Appuyer pour valider le passage au litrage supérieur selon la croissance
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-
-                  <TouchableOpacity
-                    style={[styles.sessionCard, isDone && styles.sessionDone]}
-                    onPress={() => toggleDone(s.id)}
-                  >
-                    <View styl
+                styles.nav
+                
