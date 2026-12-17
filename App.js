@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const STORAGE_KEY = '@fraisiertrack_biobizz_save_v3';
+const STORAGE_KEY = '@fraisiertrack_biobizz_full_v1';
 
 const BASE_GROWTH = [
   { phase: 'growth', grow: 1, bloom: 0, top: 0, note: 'Debut croissance' },
@@ -50,7 +50,9 @@ function getTodayStr() {
 function addDays(dateStr, days) {
   const clean = (dateStr || '').trim();
   const d = new Date(`${clean}T09:00:00`);
-  if (Number.isNaN(d.getTime())) return '';
+  if (Number.isNaN(d.getTime())) {
+    return '';
+  }
   d.setTime(d.getTime() + days * 24 * 60 * 60 * 1000);
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -89,17 +91,24 @@ function formatLiters(val) {
 }
 
 function getPhaseLabel(phase) {
-  if (phase === 'growth') return 'Croissance';
-  if (phase === 'bloom') return 'Floraison';
+  if (phase === 'growth') {
+    return 'Croissance';
+  }
+  if (phase === 'bloom') {
+    return 'Floraison';
+  }
   return 'Rincage';
 }
 
 function getPhaseColor(phase) {
-  if (phase === 'growth') return '#15803d';
-  if (phase === 'bloom') return '#be123c';
+  if (phase === 'growth') {
+    return '#15803d';
+  }
+  if (phase === 'bloom') {
+    return '#be123c';
+  }
   return '#0369a1';
 }
-
 export default function App() {
   const [activeTab, setActiveTab] = useState('track');
   const [cultureName, setCultureName] = useState('Culture #1');
@@ -122,7 +131,9 @@ export default function App() {
     let active = true;
     AsyncStorage.getItem(STORAGE_KEY)
       .then((raw) => {
-        if (!active || !raw) return;
+        if (!active || !raw) {
+          return;
+        }
         const saved = JSON.parse(raw);
         if (typeof saved.cultureName === 'string' && saved.cultureName.length > 0) {
           setCultureName(saved.cultureName);
@@ -167,7 +178,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!isLoadedRef.current) return;
+    if (!isLoadedRef.current) {
+      return;
+    }
     const payload = JSON.stringify({
       cultureName,
       startDate,
@@ -272,7 +285,9 @@ export default function App() {
   }, [schedule]);
 
   const filtered = useMemo(() => {
-    if (filter === 'all') return schedule;
+    if (filter === 'all') {
+      return schedule;
+    }
     return schedule.filter((s) => s.phase === filter);
   }, [schedule, filter]);
 
@@ -439,7 +454,7 @@ export default function App() {
 
             <View style={styles.humidityBanner}>
               <Text style={styles.humidityBannerTitle}>
-                Humidite & paliers d eau progressifs :
+                Humidite et paliers d eau progressifs :
               </Text>
               <Text style={styles.humidityBannerText}>
                 Sem. 1-3 : ~5 L (80% hum.) - Sem. 4-mi-crois. : ~10 L (80%-65%) - Suite : {formatLiters(maxVol)} (65% puis 55% flo)
@@ -745,7 +760,7 @@ export default function App() {
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-                                    <Text style={styles.modalTitle}>Cloturer & nouvelle culture</Text>
+            <Text style={styles.modalTitle}>Cloturer et nouvelle culture</Text>
             <Text style={styles.modalDesc}>
               Enregistre {cultureName} dans l onglet Cultures avec le poids recolte, puis
               reinitialise le suivi.
@@ -775,7 +790,7 @@ export default function App() {
               onPress={confirmArchiveAndReset}
             >
               <Text style={styles.modalPrimaryBtnText}>
-                Enregistrer dans Cultures & reinitialiser
+                Enregistrer dans Cultures et reinitialiser
               </Text>
             </TouchableOpacity>
 
@@ -799,25 +814,37 @@ export default function App() {
       </Modal>
     </SafeAreaView>
   );
-}
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f0fdf4' },
-  container: { padding: 14, paddingBottom: 40 },
+              const styles = StyleSheet.create({
+  safe: {
+    flex: 1,
+    backgroundColor: '#f0fdf4',
+  },
+  container: {
+    padding: 14,
+    paddingBottom: 40,
+  },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
   },
-  title: { fontSize: 22, fontWeight: '800', color: '#14532d' },
+  title: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#14532d',
+  },
   resetBtn: {
     backgroundColor: '#be123c',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
   },
-  resetBtnText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  resetBtnText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '700',
+  },
   navRow: {
     flexDirection: 'row',
     gap: 8,
@@ -845,7 +872,12 @@ const styles = StyleSheet.create({
   navTabTextActive: {
     color: '#ffffff',
   },
-  subtitle: { fontSize: 13, color: '#166534', marginTop: 2, marginBottom: 10 },
+  subtitle: {
+    fontSize: 13,
+    color: '#166534',
+    marginTop: 2,
+    marginBottom: 10,
+  },
   humidityBanner: {
     backgroundColor: '#e0f2fe',
     borderWidth: 1,
@@ -866,7 +898,7 @@ const styles = StyleSheet.create({
     color: '#0c4a6e',
   },
   card: {
-    backgroundColor: '#fff',
+    backgroundColor: '#ffffff',
     borderRadius: 12,
     padding: 12,
     marginBottom: 12,
@@ -878,10 +910,22 @@ const styles = StyleSheet.create({
     color: '#111827',
     marginBottom: 8,
   },
-  row: { flexDirection: 'row', gap: 10 },
-  rowCenter: { flexDirection: 'row', alignItems: 'center' },
-  inputGroup: { flex: 1 },
-  label: { fontSize: 12, color: '#4b5563', marginBottom: 4 },
+  row: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  rowCenter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  inputGroup: {
+    flex: 1,
+  },
+  label: {
+    fontSize: 12,
+    color: '#4b5563',
+    marginBottom: 4,
+  },
   input: {
     borderWidth: 1,
     borderColor: '#d1d5db',
@@ -892,20 +936,49 @@ const styles = StyleSheet.create({
     backgroundColor: '#f9fafb',
     color: '#111827',
   },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 12,
+  },
   chip: {
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
     backgroundColor: '#e5e7eb',
   },
-  chipActive: { backgroundColor: '#15803d' },
-  chipText: { fontSize: 12, fontWeight: '600', color: '#374151' },
-  chipTextActive: { color: '#fff' },
-  totalsRow: { flexDirection: 'row', gap: 8 },
-  totalBox: { flex: 1, borderRadius: 8, padding: 8, alignItems: 'center' },
-  totalLabel: { fontSize: 11, fontWeight: '600', color: '#374151' },
-  totalValue: { fontSize: 15, fontWeight: '800', marginTop: 2 },
+  chipActive: {
+    backgroundColor: '#15803d',
+  },
+  chipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#374151',
+  },
+  chipTextActive: {
+    color: '#ffffff',
+  },
+  totalsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  totalBox: {
+    flex: 1,
+    borderRadius: 8,
+    padding: 8,
+    alignItems: 'center',
+  },
+  totalLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#374151',
+  },
+  totalValue: {
+    fontSize: 15,
+    fontWeight: '800',
+    marginTop: 2,
+  },
   stepGateBanner: {
     backgroundColor: '#fef3c7',
     borderWidth: 1,
@@ -926,23 +999,42 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   sessionCard: {
-    backgroundColor: '#fff',
+    backgroundColor: '#ffffff',
     borderRadius: 10,
     padding: 12,
     marginBottom: 8,
     borderLeftWidth: 4,
     borderLeftColor: '#15803d',
   },
-  sessionDone: { opacity: 0.6 },
+  sessionDone: {
+    opacity: 0.6,
+  },
   sessionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  checkbox: { fontSize: 13, fontWeight: '800', color: '#15803d', marginRight: 6 },
-  sessionTitle: { fontSize: 14, fontWeight: '700', color: '#111827' },
-  badge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },
-  badgeText: { color: '#fff', fontSize: 10, fontWeight: '700' },
+  checkbox: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#15803d',
+    marginRight: 6,
+  },
+  sessionTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  badge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  badgeText: {
+    color: '#ffffff',
+    fontSize: 10,
+    fontWeight: '700',
+  },
   metaLine: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -950,22 +1042,42 @@ const styles = StyleSheet.create({
     marginTop: 4,
     gap: 8,
   },
-  sessionNote: { fontSize: 12, color: '#6b7280', flex: 1 },
+  sessionNote: {
+    fontSize: 12,
+    color: '#6b7280',
+    flex: 1,
+  },
   humidityTag: {
     fontSize: 12,
     fontWeight: '700',
     color: '#0369a1',
   },
-  doseRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 6 },
-  doseText: { fontSize: 12, fontWeight: '600', color: '#1f2937' },
+  doseRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 6,
+  },
+  doseText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#1f2937',
+  },
   flushText: {
     fontSize: 12,
     fontWeight: '700',
     color: '#0369a1',
     marginTop: 6,
   },
-  removeBtn: { alignSelf: 'flex-end', marginTop: 6 },
-  removeBtnText: { fontSize: 12, color: '#be123c', fontWeight: '700' },
+  removeBtn: {
+    alignSelf: 'flex-end',
+    marginTop: 6,
+  },
+  removeBtnText: {
+    fontSize: 12,
+    color: '#be123c',
+    fontWeight: '700',
+  },
   addGrowthBtn: {
     backgroundColor: '#dcfce7',
     borderWidth: 1,
@@ -976,7 +1088,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 10,
   },
-  addGrowthText: { color: '#15803d', fontWeight: '700', fontSize: 12 },
+  addGrowthText: {
+    color: '#15803d',
+    fontWeight: '700',
+    fontSize: 12,
+  },
   tableHeader: {
     flexDirection: 'row',
     borderBottomWidth: 1,
@@ -984,18 +1100,32 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
     marginBottom: 4,
   },
-  th: { fontSize: 10, fontWeight: '700', color: '#374151' },
+  th: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#374151',
+  },
   tableRow: {
     flexDirection: 'row',
     paddingVertical: 4,
     borderBottomWidth: 0.5,
     borderBottomColor: '#f3f4f6',
   },
-  td: { fontSize: 10, color: '#1f2937' },
-  archiveSummary: { fontSize: 13, color: '#374151' },
-  emptyArchiveText: { fontSize: 13, color: '#6b7280', lineHeight: 19 },
+  td: {
+    fontSize: 10,
+    color: '#1f2937',
+  },
+  archiveSummary: {
+    fontSize: 13,
+    color: '#374151',
+  },
+  emptyArchiveText: {
+    fontSize: 13,
+    color: '#6b7280',
+    lineHeight: 19,
+  },
   archiveCard: {
-    backgroundColor: '#fff',
+    backgroundColor: '#ffffff',
     borderRadius: 12,
     padding: 12,
     marginBottom: 10,
@@ -1010,18 +1140,41 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 6,
   },
-  archiveTitle: { fontSize: 15, fontWeight: '800', color: '#111827' },
-  archiveDates: { fontSize: 12, color: '#6b7280', marginTop: 2 },
+  archiveTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#111827',
+  },
+  archiveDates: {
+    fontSize: 12,
+    color: '#6b7280',
+    marginTop: 2,
+  },
   harvestBadge: {
     backgroundColor: '#dcfce7',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 10,
   },
-  harvestBadgeText: { fontSize: 13, fontWeight: '800', color: '#15803d' },
-  archiveDetail: { fontSize: 12, color: '#374151', marginTop: 2 },
-  deleteArchiveBtn: { alignSelf: 'flex-end', marginTop: 8 },
-  deleteArchiveText: { fontSize: 12, fontWeight: '700', color: '#be123c' },
+  harvestBadgeText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#15803d',
+  },
+  archiveDetail: {
+    fontSize: 12,
+    color: '#374151',
+    marginTop: 2,
+  },
+  deleteArchiveBtn: {
+    alignSelf: 'flex-end',
+    marginTop: 8,
+  },
+  deleteArchiveText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#be123c',
+  },
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.45)',
@@ -1029,7 +1182,7 @@ const styles = StyleSheet.create({
     padding: 18,
   },
   modalCard: {
-    backgroundColor: '#fff',
+    backgroundColor: '#ffffff',
     borderRadius: 14,
     padding: 16,
   },
@@ -1052,7 +1205,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 14,
   },
-  modalPrimaryBtnText: { color: '#fff', fontWeight: '700', fontSize: 13 },
+  modalPrimaryBtnText: {
+    color: '#ffffff',
+    fontWeight: '700',
+    fontSize: 13,
+  },
   modalSecondaryBtn: {
     backgroundColor: '#fee2e2',
     borderRadius: 10,
@@ -1060,11 +1217,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 8,
   },
-  modalSecondaryBtnText: { color: '#be123c', fontWeight: '700', fontSize: 13 },
+  modalSecondaryBtnText: {
+    color: '#be123c',
+    fontWeight: '700',
+    fontSize: 13,
+  },
   modalCancelBtn: {
     paddingVertical: 9,
     alignItems: 'center',
     marginTop: 6,
   },
-  modalCancelBtnText: { color: '#4b5563', fontWeight: '600', fontSize: 13 },
+  modalCancelBtnText: {
+    color: '#4b5563',
+    fontWeight: '600',
+    fontSize: 13,
+  },
 });
+}
