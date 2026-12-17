@@ -4,7 +4,6 @@
     "slug": "snack-9e35b651-6975-4451-9cd5-4e74768b94a3",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true
