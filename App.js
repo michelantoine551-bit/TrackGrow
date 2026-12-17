@@ -1,21 +1,13 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
-  StyleSheet,
-  Text,
-  View,
-  ScrollView,
-  TouchableOpacity,
-  TextInput,
-  SafeAreaView,
-  StatusBar,
-  Alert,
-  Modal,
+  StyleSheet, Text, View, ScrollView, TouchableOpacity,
+  TextInput, SafeAreaView, StatusBar, Alert, Modal,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const STORAGE_KEY = '@fraisiertrack_biobizz_save_v3';
+const KEY = '@fraisiertrack_biobizz_v4';
 
-const BASE_GROWTH = [
+const GROWTH = [
   { phase: 'growth', grow: 1, bloom: 0, top: 0, note: 'Debut croissance' },
   { phase: 'growth', grow: 1, bloom: 0, top: 0, note: 'Croissance' },
   { phase: 'growth', grow: 2, bloom: 0, top: 0, note: 'Croissance' },
@@ -26,7 +18,7 @@ const BASE_GROWTH = [
   { phase: 'growth', grow: 3, bloom: 0, top: 0, note: 'Fin croissance' },
 ];
 
-const BLOOM_AND_FLUSH = [
+const BLOOM_FLUSH = [
   { phase: 'bloom', grow: 2, bloom: 1, top: 1, note: 'Transition flo' },
   { phase: 'bloom', grow: 2, bloom: 1, top: 1, note: 'Debut flo' },
   { phase: 'bloom', grow: 2, bloom: 2, top: 1, note: 'Floraison' },
@@ -39,354 +31,189 @@ const BLOOM_AND_FLUSH = [
   { phase: 'flush', grow: 0, bloom: 0, top: 0, note: 'Rincage final' },
 ];
 
-function getTodayStr() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
+const todayStr = () => new Date().toISOString().slice(0, 10);
 
 function addDays(dateStr, days) {
-  const clean = (dateStr || '').trim();
-  const d = new Date(`${clean}T09:00:00`);
+  const d = new Date(`${(dateStr || '').trim()}T09:00:00`);
   if (Number.isNaN(d.getTime())) return '';
-  d.setTime(d.getTime() + days * 24 * 60 * 60 * 1000);
+  d.setTime(d.getTime() + days * 86400000);
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   return `${dd}/${mm}`;
 }
 
-function getTargetHumidity(week, phase) {
-  if (phase === 'bloom' || phase === 'flush') {
-    return 55;
-  }
-  if (week <= 4) {
-    return 80;
-  }
-  return 65;
-}
+const getHum = (week, phase) =>
+  phase === 'bloom' || phase === 'flush' ? 55 : week <= 4 ? 80 : 65;
 
-function getSuggestedVolume(index, totalGrowthSessions, maxVol) {
-  if (index < 6) {
-    return Math.min(5, maxVol);
-  }
-  const midGrowthCutoff = Math.max(6, Math.ceil(totalGrowthSessions / 2));
-  if (index < midGrowthCutoff) {
-    return Math.min(10, maxVol);
-  }
+function getSugVol(idx, growthCount, maxVol) {
+  if (idx < 6) return Math.min(5, maxVol);
+  if (idx < Math.max(6, Math.ceil(growthCount / 2))) return Math.min(10, maxVol);
   return maxVol;
 }
 
-function formatMl(val) {
-  const rounded = Math.round(val * 10) / 10;
-  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} ml`;
-}
-
-function formatLiters(val) {
-  const rounded = Math.round(val * 10) / 10;
-  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} L`;
-}
-
-function getPhaseLabel(phase) {
-  if (phase === 'growth') return 'Croissance';
-  if (phase === 'bloom') return 'Floraison';
-  return 'Rincage';
-}
-
-function getPhaseColor(phase) {
-  if (phase === 'growth') return '#15803d';
-  if (phase === 'bloom') return '#be123c';
-  return '#0369a1';
-}
+const fmtL = (v) => `${Math.round(v * 10) / 10} L`;
+const fmtMl = (v) => `${Math.round(v * 10) / 10} ml`;
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('track');
-  const [cultureName, setCultureName] = useState('Culture #1');
-  const [startDate, setStartDate] = useState(getTodayStr);
+  const [tab, setTab] = useState('track');
+  const [name, setName] = useState('Culture #1');
+  const [startDate, setStartDate] = useState(todayStr);
   const [liters, setLiters] = useState('15');
   const [intervalDays, setIntervalDays] = useState(3.5);
   const [extraGrowth, setExtraGrowth] = useState(0);
   const [doneMap, setDoneMap] = useState({});
-  const [unlockedStepCount, setUnlockedStepCount] = useState(0);
+  const [unlockedSteps, setUnlockedSteps] = useState(0);
   const [filter, setFilter] = useState('all');
-  const [savedCultures, setSavedCultures] = useState([]);
+  const [cultures, setCultures] = useState([]);
 
-  const [resetModalVisible, setResetModalVisible] = useState(false);
-  const [harvestGramsInput, setHarvestGramsInput] = useState('');
-  const [nextCultureNameInput, setNextCultureNameInput] = useState('');
-
-  const isLoadedRef = useRef(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [harvestInput, setHarvestInput] = useState('');
+  const [nextNameInput, setNextNameInput] = useState('');
+  const loaded = useRef(false);
 
   useEffect(() => {
-    let active = true;
-    AsyncStorage.getItem(STORAGE_KEY)
+    let ok = true;
+    AsyncStorage.getItem(KEY)
       .then((raw) => {
-        if (!active || !raw) return;
-        const saved = JSON.parse(raw);
-        if (typeof saved.cultureName === 'string' && saved.cultureName.length > 0) {
-          setCultureName(saved.cultureName);
-        }
-        if (typeof saved.startDate === 'string' && saved.startDate.length > 0) {
-          setStartDate(saved.startDate);
-        }
-        if (typeof saved.liters === 'string' && saved.liters.length > 0) {
-          setLiters(saved.liters);
-        }
-        if (typeof saved.intervalDays === 'number') {
-          setIntervalDays(saved.intervalDays);
-        }
-        if (typeof saved.extraGrowth === 'number' && saved.extraGrowth >= 0) {
-          setExtraGrowth(saved.extraGrowth);
-        }
-        if (saved.doneMap && typeof saved.doneMap === 'object') {
-          setDoneMap(saved.doneMap);
-        }
-        if (typeof saved.unlockedStepCount === 'number' && saved.unlockedStepCount >= 0) {
-          setUnlockedStepCount(saved.unlockedStepCount);
-        }
-        if (typeof saved.filter === 'string') {
-          setFilter(saved.filter);
-        }
-        if (Array.isArray(saved.savedCultures)) {
-          setSavedCultures(saved.savedCultures);
-        }
+        if (!ok || !raw) return;
+        const s = JSON.parse(raw);
+        if (s.name) setName(s.name);
+        if (s.startDate) setStartDate(s.startDate);
+        if (s.liters) setLiters(s.liters);
+        if (typeof s.intervalDays === 'number') setIntervalDays(s.intervalDays);
+        if (typeof s.extraGrowth === 'number') setExtraGrowth(s.extraGrowth);
+        if (s.doneMap && typeof s.doneMap === 'object') setDoneMap(s.doneMap);
+        if (typeof s.unlockedSteps === 'number') setUnlockedSteps(s.unlockedSteps);
+        if (s.filter) setFilter(s.filter);
+        if (Array.isArray(s.cultures)) setCultures(s.cultures);
       })
-      .catch((err) => {
-        console.log('AsyncStorage load error:', err);
-      })
-      .finally(() => {
-        if (active) {
-          isLoadedRef.current = true;
-        }
-      });
-
-    return () => {
-      active = false;
-    };
+      .catch(() => {})
+      .finally(() => { if (ok) loaded.current = true; });
+    return () => { ok = false; };
   }, []);
 
   useEffect(() => {
-    if (!isLoadedRef.current) return;
-    const payload = JSON.stringify({
-      cultureName,
-      startDate,
-      liters,
-      intervalDays,
-      extraGrowth,
-      doneMap,
-      unlockedStepCount,
-      filter,
-      savedCultures,
-    });
-    AsyncStorage.setItem(STORAGE_KEY, payload).catch((err) => {
-      console.log('AsyncStorage save error:', err);
-    });
-  }, [
-    cultureName,
-    startDate,
-    liters,
-    intervalDays,
-    extraGrowth,
-    doneMap,
-    unlockedStepCount,
-    filter,
-    savedCultures,
-  ]);
+    if (!loaded.current) return;
+    AsyncStorage.setItem(
+      KEY,
+      JSON.stringify({
+        name, startDate, liters, intervalDays,
+        extraGrowth, doneMap, unlockedSteps, filter, cultures,
+      })
+    ).catch(() => {});
+  }, [name, startDate, liters, intervalDays, extraGrowth, doneMap, unlockedSteps, filter, cultures]);
 
   const maxVol = useMemo(() => {
-    const parsed = parseFloat(String(liters).replace(',', '.'));
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : 15;
+    const n = parseFloat(String(liters).replace(',', '.'));
+    return Number.isFinite(n) && n > 0 ? n : 15;
   }, [liters]);
 
   const schedule = useMemo(() => {
     const extra = Array.from({ length: extraGrowth }, (_, i) => ({
-      phase: 'growth',
-      grow: 3,
-      bloom: 0,
-      top: 0,
-      isExtra: true,
-      note: `Palissage +${i + 1}`,
+      phase: 'growth', grow: 3, bloom: 0, top: 0, isExtra: true, note: `Palissage +${i + 1}`,
     }));
+    const list = [...GROWTH, ...extra, ...BLOOM_FLUSH];
+    const gCount = GROWTH.length + extra.length;
+    const planned = list.map((_, i) => getSugVol(i, gCount, maxVol));
 
-    const combined = [...BASE_GROWTH, ...extra, ...BLOOM_AND_FLUSH];
-    const totalGrowthSessions = BASE_GROWTH.length + extra.length;
-
-    const plannedVolumes = combined.map((_, idx) =>
-      getSuggestedVolume(idx, totalGrowthSessions, maxVol)
-    );
-
-    const stepIndices = [];
-    for (let i = 1; i < plannedVolumes.length; i += 1) {
-      if (plannedVolumes[i] > plannedVolumes[i - 1]) {
-        stepIndices.push({
-          index: i,
-          fromVol: plannedVolumes[i - 1],
-          toVol: plannedVolumes[i],
-        });
+    const steps = [];
+    for (let i = 1; i < planned.length; i += 1) {
+      if (planned[i] > planned[i - 1]) {
+        steps.push({ index: i, fromVol: planned[i - 1], toVol: planned[i] });
       }
     }
 
-    let currentVol = plannedVolumes[0] || maxVol;
-    let nextStepCursor = 0;
+    let curVol = planned[0] || maxVol;
+    let cursor = 0;
 
-    return combined.map((item, idx) => {
+    return list.map((item, idx) => {
       const week = Math.floor(idx / 2) + 1;
-      const nextStep = stepIndices[nextStepCursor] || null;
-      const stepIsUnlocked =
-        Boolean(nextStep) && nextStepCursor < unlockedStepCount;
-
-      if (nextStep && idx >= nextStep.index && stepIsUnlocked) {
-        currentVol = nextStep.toVol;
-        nextStepCursor += 1;
+      const st = steps[cursor] || null;
+      if (st && idx >= st.index && cursor < unlockedSteps) {
+        curVol = st.toVol;
+        cursor += 1;
       }
-
-      const activeNextStep = stepIndices[nextStepCursor] || null;
-      const canValidateStepHere =
-        Boolean(activeNextStep) &&
-        idx === activeNextStep.index &&
-        nextStepCursor >= unlockedStepCount;
+      const nextSt = steps[cursor] || null;
+      const pendingStep =
+        nextSt && idx === nextSt.index && cursor >= unlockedSteps ? nextSt : null;
 
       return {
         ...item,
         id: `A${idx + 1}`,
         index: idx,
         week,
-        humidity: getTargetHumidity(week, item.phase),
-        sessionVol: currentVol,
-        pendingStep: canValidateStepHere ? activeNextStep : null,
+        humidity: getHum(week, item.phase),
+        sessionVol: curVol,
+        pendingStep,
         dateLabel: addDays(startDate, idx * intervalDays),
       };
     });
-  }, [startDate, intervalDays, extraGrowth, maxVol, unlockedStepCount]);
+  }, [startDate, intervalDays, extraGrowth, maxVol, unlockedSteps]);
 
-  const totals = useMemo(() => {
-    return schedule.reduce(
-      (acc, s) => ({
-        grow: acc.grow + s.grow * s.sessionVol,
-        bloom: acc.bloom + s.bloom * s.sessionVol,
-        top: acc.top + s.top * s.sessionVol,
-      }),
-      { grow: 0, bloom: 0, top: 0 }
-    );
-  }, [schedule]);
+  const totals = useMemo(
+    () =>
+      schedule.reduce(
+        (acc, s) => ({
+          grow: acc.grow + s.grow * s.sessionVol,
+          bloom: acc.bloom + s.bloom * s.sessionVol,
+          top: acc.top + s.top * s.sessionVol,
+        }),
+        { grow: 0, bloom: 0, top: 0 }
+      ),
+    [schedule]
+  );
 
-  const filtered = useMemo(() => {
-    if (filter === 'all') return schedule;
-    return schedule.filter((s) => s.phase === filter);
-  }, [schedule, filter]);
+  const filtered = useMemo(
+    () => (filter === 'all' ? schedule : schedule.filter((s) => s.phase === filter)),
+    [schedule, filter]
+  );
 
-  const toggleDone = (id) => {
-    setDoneMap((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
-
-  const handleValidateVolumeStep = (stepInfo) => {
+  const askStepValidation = (st) => {
     Alert.alert(
-      'Valider le passage au litrage superieur',
-      `Passer de ${formatLiters(stepInfo.fromVol)} a ${formatLiters(stepInfo.toVol)} par arrosage a partir de cette etape ?`,
+      'Passage litrage superieur',
+      `Passer de ${fmtL(st.fromVol)} a ${fmtL(st.toVol)} ?`,
       [
-        { text: 'Garder litrage actuel', style: 'cancel' },
-        {
-          text: `Valider ${formatLiters(stepInfo.toVol)}`,
-          onPress: () => setUnlockedStepCount((prev) => prev + 1),
-        },
+        { text: 'Garder', style: 'cancel' },
+        { text: `Valider ${fmtL(st.toVol)}`, onPress: () => setUnlockedSteps((p) => p + 1) },
       ]
     );
   };
 
-  const openResetModal = () => {
-    const nextNum = savedCultures.length + 2;
-    setHarvestGramsInput('');
-    setNextCultureNameInput(`Culture #${nextNum}`);
-    setResetModalVisible(true);
-  };
-
-  const applyFreshCulture = (shouldArchive, gramsRaw, nextNameRaw) => {
-    const freshDate = getTodayStr();
-    const cleanedNextName =
-      (nextNameRaw || '').trim() || `Culture #${savedCultures.length + 2}`;
-
-    let updatedArchives = savedCultures;
-    if (shouldArchive) {
-      const parsedGrams = parseFloat(String(gramsRaw || '0').replace(',', '.'));
-      const grams =
-        Number.isFinite(parsedGrams) && parsedGrams >= 0 ? parsedGrams : 0;
-      const doneCount = Object.values(doneMap).filter(Boolean).length;
-
-      const archiveEntry = {
-        id: `${Date.now()}`,
-        name: (cultureName || '').trim() || `Culture #${savedCultures.length + 1}`,
+  const resetCulture = (archive) => {
+    const fresh = todayStr();
+    const nextN = (nextNameInput || '').trim() || `Culture #${cultures.length + 2}`;
+    if (archive) {
+      const g = parseFloat(String(harvestInput || '0').replace(',', '.'));
+      const entry = {
+        id: String(Date.now()),
+        name: (name || '').trim() || `Culture #${cultures.length + 1}`,
         startDate,
-        endDate: freshDate,
-        maxLiters: maxVol,
+        endDate: fresh,
+        maxVol,
         intervalDays,
-        sessionsDone: doneCount,
-        sessionsTotal: schedule.length,
-        totalGrowMl: Math.round(totals.grow),
-        totalBloomMl: Math.round(totals.bloom),
-        totalTopMl: Math.round(totals.top),
-        harvestGrams: grams,
+        done: Object.values(doneMap).filter(Boolean).length,
+        total: schedule.length,
+        growMl: Math.round(totals.grow),
+        bloomMl: Math.round(totals.bloom),
+        topMl: Math.round(totals.top),
+        grams: Number.isFinite(g) && g >= 0 ? g : 0,
       };
-      updatedArchives = [archiveEntry, ...savedCultures];
+      setCultures((prev) => [entry, ...prev]);
     }
-
-    setSavedCultures(updatedArchives);
-    setCultureName(cleanedNextName);
-    setStartDate(freshDate);
+    setName(nextN);
+    setStartDate(fresh);
     setLiters('15');
     setIntervalDays(3.5);
     setExtraGrowth(0);
     setDoneMap({});
-    setUnlockedStepCount(0);
+    setUnlockedSteps(0);
     setFilter('all');
-    setResetModalVisible(false);
+    setModalOpen(false);
   };
 
-  const confirmArchiveAndReset = () => {
-    applyFreshCulture(true, harvestGramsInput, nextCultureNameInput);
-  };
-
-  const confirmResetWithoutArchive = () => {
-    Alert.alert(
-      'Reinitialiser sans enregistrer',
-      'Effacer la culture en cours sans l ajouter a l historique ?',
-      [
-        { text: 'Annuler', style: 'cancel' },
-        {
-          text: 'Effacer',
-          style: 'destructive',
-          onPress: () => applyFreshCulture(false, 0, nextCultureNameInput),
-        },
-      ]
-    );
-  };
-
-  const deleteSavedCulture = (id) => {
-    Alert.alert(
-      'Supprimer cette culture',
-      'Retirer cette fiche de l historique des cultures ?',
-      [
-        { text: 'Annuler', style: 'cancel' },
-        {
-          text: 'Supprimer',
-          style: 'destructive',
-          onPress: () => {
-            setSavedCultures((prev) => prev.filter((c) => c.id !== id));
-          },
-        },
-      ]
-    );
-  };
-
-  const completedCount = Object.values(doneMap).filter(Boolean).length;
-  const lastGrowthIndex = 7 + extraGrowth;
-
-  const totalAllHarvestGrams = useMemo(() => {
-    return savedCultures.reduce(
-      (sum, c) => sum + (Number(c.harvestGrams) || 0),
-      0
-    );
-  }, [savedCultures]);
+  const doneCount = Object.values(doneMap).filter(Boolean).length;
+  const lastGrowthIdx = 7 + extraGrowth;
+  const totalGrams = cultures.reduce((a, c) => a + (c.grams || 0), 0);
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -394,8 +221,15 @@ export default function App() {
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.headerRow}>
           <Text style={styles.title}>FraisierTrack Biobizz</Text>
-          {activeTab === 'track' && (
-            <TouchableOpacity style={styles.resetBtn} onPress={openResetModal}>
+          {tab === 'track' && (
+            <TouchableOpacity
+              style={styles.resetBtn}
+              onPress={() => {
+                setHarvestInput('');
+                setNextNameInput(`Culture #${cultures.length + 2}`);
+                setModalOpen(true);
+              }}
+            >
               <Text style={styles.resetBtnText}>Reinitialiser</Text>
             </TouchableOpacity>
           )}
@@ -403,24 +237,249 @@ export default function App() {
 
         <View style={styles.navRow}>
           <TouchableOpacity
-            style={[styles.navTab, activeTab === 'track' && styles.navTabActive]}
-            onPress={() => setActiveTab('track')}
+            style={[styles.navBtn, tab === 'track' && styles.navBtnActive]}
+            onPress={() => setTab('track')}
           >
-            <Text
-              style={[
-                styles.navTabText,
-                activeTab === 'track' && styles.navTabTextActive,
-              ]}
-            >
+            <Text style={[styles.navText, tab === 'track' && styles.navTextActive]}>
               Suivi en cours
             </Text>
           </TouchableOpacity>
-
           <TouchableOpacity
-            style={[styles.navTab, activeTab === 'cultures' && styles.navTabActive]}
-            onPress={() => setActiveTab('cultures')}
+            style={[styles.navBtn, tab === 'cultures' && styles.navBtnActive]}
+            onPress={() => setTab('cultures')}
           >
-            <Text
-              style={[
-                styles.nav
-                
+            <Text style={[styles.navText, tab === 'cultures' && styles.navTextActive]}>
+              Cultures ({cultures.length})
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {tab === 'track' ? (
+          <>
+            <Text style={styles.sub}>
+              {name} - 5 pots - Max {fmtL(maxVol)} - {schedule.length} sessions
+            </Text>
+
+            <View style={styles.banner}>
+              <Text style={styles.bannerText}>
+                Eau : ~5 L (sem. 1-3) -&gt; ~10 L (sem. 4+) -&gt; {fmtL(maxVol)} | Hum. : 80% (S1-4), 65% (S5+ crois.), 55% (flo)
+              </Text>
+            </View>
+
+            <View style={styles.card}>
+              <Text style={styles.secTitle}>Parametres</Text>
+              <Text style={styles.lbl}>Nom culture</Text>
+              <TextInput style={styles.inp} value={name} onChangeText={setName} />
+              <View style={[styles.row, { marginTop: 8 }]}>
+                <View style={styles.col}>
+                  <Text style={styles.lbl}>Volume max (L)</Text>
+                  <TextInput
+                    style={styles.inp}
+                    keyboardType="decimal-pad"
+                    value={liters}
+                    onChangeText={setLiters}
+                  />
+                </View>
+                <View style={styles.col}>
+                  <Text style={styles.lbl}>Debut (AAAA-MM-JJ)</Text>
+                  <TextInput style={styles.inp} value={startDate} onChangeText={setStartDate} />
+                </View>
+              </View>
+              <Text style={[styles.lbl, { marginTop: 8 }]}>Intervalle</Text>
+              <View style={styles.chips}>
+                {[3, 3.5, 4].map((d) => (
+                  <TouchableOpacity
+                    key={String(d)}
+                    style={[styles.chip, intervalDays === d && styles.chipOn]}
+                    onPress={() => setIntervalDays(d)}
+                  >
+                    <Text style={[styles.chipTxt, intervalDays === d && styles.chipTxtOn]}>
+                      {d} jours
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+
+            <View style={styles.card}>
+              <Text style={styles.secTitle}>
+                Totaux engrais ({doneCount}/{schedule.length} faits)
+              </Text>
+              <View style={styles.row}>
+                <View style={[styles.box, { backgroundColor: '#dcfce7' }]}>
+                  <Text style={styles.boxLbl}>Bio.Grow</Text>
+                  <Text style={[styles.boxVal, { color: '#15803d' }]}>{fmtMl(totals.grow)}</Text>
+                </View>
+                <View style={[styles.box, { backgroundColor: '#ffe4e6' }]}>
+                  <Text style={styles.boxLbl}>Bio.Bloom</Text>
+                  <Text style={[styles.boxVal, { color: '#be123c' }]}>{fmtMl(totals.bloom)}</Text>
+                </View>
+                <View style={[styles.box, { backgroundColor: '#fef3c7' }]}>
+                  <Text style={styles.boxLbl}>Top.Max</Text>
+                  <Text style={[styles.boxVal, { color: '#b45309' }]}>{fmtMl(totals.top)}</Text>
+                </View>
+              </View>
+            </View>
+
+            <View style={styles.chips}>
+              {[
+                { k: 'all', l: 'Tout' },
+                { k: 'growth', l: 'Croissance' },
+                { k: 'bloom', l: 'Floraison' },
+                { k: 'flush', l: 'Rincage' },
+              ].map((f) => (
+                <TouchableOpacity
+                  key={f.k}
+                  style={[styles.chip, filter === f.k && styles.chipOn]}
+                  onPress={() => setFilter(f.k)}
+                >
+                  <Text style={[styles.chipTxt, filter === f.k && styles.chipTxtOn]}>
+                    {f.l}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {filtered.map((s) => {
+              const done = Boolean(doneMap[s.id]);
+              const pLabel = s.phase === 'growth' ? 'Croissance' : s.phase === 'bloom' ? 'Floraison' : 'Rincage';
+              const pColor = s.phase === 'growth' ? '#15803d' : s.phase === 'bloom' ? '#be123c' : '#0369a1';
+              return (
+                <View key={s.id}>
+                  {s.pendingStep && (
+                    <TouchableOpacity
+                      style={styles.gateBtn}
+                      onPress={() => askStepValidation(s.pendingStep)}
+                    >
+                      <Text style={styles.gateTxt}>
+                        Valider passage {fmtL(s.pendingStep.fromVol)} -&gt; {fmtL(s.pendingStep.toVol)}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+
+                  <TouchableOpacity
+                    style={[styles.sCard, done && styles.sDone]}
+                    onPress={() => setDoneMap((p) => ({ ...p, [s.id]: !p[s.id] }))}
+                  >
+                    <View style={styles.sTop}>
+                      <Text style={styles.sTitle}>
+                        {done ? '[OK] ' : '[ ] '}
+                        {s.id} - Sem. {s.week} ({s.dateLabel})
+                      </Text>
+                      <View style={[styles.badge, { backgroundColor: pColor }]}>
+                        <Text style={styles.badgeTxt}>{pLabel}</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.sNote}>
+                      {s.note} - {fmtL(s.sessionVol)} - Hum. {s.humidity}%
+                    </Text>
+                    {s.phase === 'flush' ? (
+                      <Text style={styles.flushTxt}>Eau claire ({fmtL(s.sessionVol)})</Text>
+                    ) : (
+                      <Text style={styles.doseTxt}>
+                        Grow: {s.grow} ml/L ({fmtMl(s.grow * s.sessionVol)}) | Bloom: {s.bloom} ml/L ({fmtMl(s.bloom * s.sessionVol)}) | Top: {s.top} ml/L ({fmtMl(s.top * s.sessionVol)})
+                      </Text>
+                    )}
+                    {s.isExtra && (
+                      <TouchableOpacity onPress={() => setExtraGrowth((p) => Math.max(0, p - 1))}>
+                        <Text style={styles.delTxt}>x Retirer</Text>
+                      </TouchableOpacity>
+                    )}
+                  </TouchableOpacity>
+
+                  {s.index === lastGrowthIdx && filter !== 'bloom' && filter !== 'flush' && (
+                    <TouchableOpacity
+                      style={styles.addBtn}
+                      onPress={() => setExtraGrowth((p) => p + 1)}
+                    >
+                      <Text style={styles.addTxt}>+ Prolonger croissance (palissage)</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              );
+            })}
+
+            <View style={styles.card}>
+              <Text style={styles.secTitle}>Recapitulatif calendrier</Text>
+              <View style={styles.tRow}>
+                <Text style={[styles.th, { flex: 0.8 }]}>ID</Text>
+                <Text style={[styles.th, { flex: 1 }]}>Date</Text>
+                <Text style={[styles.th, { flex: 0.85 }]}>Eau</Text>
+                <Text style={[styles.th, { flex: 0.8 }]}>Hum.</Text>
+                <Text style={[styles.th, { flex: 0.95 }]}>Grow</Text>
+                <Text style={[styles.th, { flex: 0.95 }]}>Bloom</Text>
+                <Text style={[styles.th, { flex: 0.95 }]}>Top</Text>
+              </View>
+              {schedule.map((s) => (
+                <View key={`t-${s.id}`} style={styles.tRow}>
+                  <Text style={[styles.td, { flex: 0.8, fontWeight: '700' }]}>{s.id}</Text>
+                  <Text style={[styles.td, { flex: 1 }]}>{s.dateLabel}</Text>
+                  <Text style={[styles.td, { flex: 0.85 }]}>{fmtL(s.sessionVol)}</Text>
+                  <Text style={[styles.td, { flex: 0.8 }]}>{s.humidity}%</Text>
+                  <Text style={[styles.td, { flex: 0.95 }]}>{fmtMl(s.grow * s.sessionVol)}</Text>
+                  <Text style={[styles.td, { flex: 0.95 }]}>{fmtMl(s.bloom * s.sessionVol)}</Text>
+                  <Text style={[styles.td, { flex: 0.95 }]}>{fmtMl(s.top * s.sessionVol)}</Text>
+                </View>
+              ))}
+            </View>
+          </>
+        ) : (
+          <View>
+            <View style={styles.card}>
+              <Text style={styles.secTitle}>Cultures enregistrees</Text>
+              <Text style={styles.sub}>
+                {cultures.length} culture(s) - Total recolte : {totalGrams} g
+              </Text>
+            </View>
+            {cultures.length === 0 ? (
+              <View style={styles.card}>
+                <Text style={styles.sNote}>Aucune culture enregistree pour l instant.</Text>
+              </View>
+            ) : (
+              cultures.map((c) => (
+                <View key={c.id} style={styles.card}>
+                  <View style={styles.sTop}>
+                    <Text style={styles.sTitle}>{c.name}</Text>
+                    <Text style={styles.gramBadge}>{c.grams} g</Text>
+                  </View>
+                  <Text style={styles.sNote}>
+                    {c.startDate} -&gt; {c.endDate} | Max {fmtL(c.maxVol)} | {c.intervalDays} j
+                  </Text>
+                  <Text style={styles.sNote}>
+                    Sessions: {c.done}/{c.total} | Grow {c.growMl} ml - Bloom {c.bloomMl} ml - Top {c.topMl} ml
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => setCultures((prev) => prev.filter((x) => x.id !== c.id))}
+                  >
+                    <Text style={styles.delTxt}>Supprimer</Text>
+                  </TouchableOpacity>
+                </View>
+              ))
+            )}
+          </View>
+        )}
+      </ScrollView>
+
+      <Modal visible={modalOpen} transparent animationType="fade" onRequestClose={() => setModalOpen(false)}>
+        <View style={styles.backdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.secTitle}>Cloturer et nouvelle culture</Text>
+            <Text style={styles.lbl}>Grammes recoltes (g)</Text>
+            <TextInput
+              style={styles.inp}
+              keyboardType="decimal-pad"
+              value={harvestInput}
+              onChangeText={setHarvestInput}
+              placeholder="Ex. 350"
+            />
+            <Text style={[styles.lbl, { marginTop: 8 }]}>Nom prochaine culture</Text>
+            <TextInput
+              style={styles.inp}
+              value={nextNameInput}
+              onChangeText={setNextNameInput}
+            />
+            <TouchableOpacity style={styles.mSave} onPress={() => resetCulture(true)}>
+              <Text style={styles.mBtnTxt}>Enregistrer dans Cultures et reinitialiser</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.mReset} onPress={() => resetCulture(false)}>
+              <Text style={styles.
