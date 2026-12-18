@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const STORAGE_KEY = '@fraisiertrack_biobizz_clean_v1';
+const STORAGE_KEY = '@fraisiertrack_biobizz_pro_v1';
 
 const BASE_GROWTH = [
   { phase: 'growth', grow: 1, bloom: 0, top: 0, note: 'Debut croissance' },
@@ -44,19 +44,19 @@ function getTodayStr() {
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
-  return y + '-' + m + '-' + d;
+  return `${y}-${m}-${d}`;
 }
 
 function addDays(dateStr, days) {
   const clean = (dateStr || '').trim();
-  const d = new Date(clean + 'T09:00:00');
+  const d = new Date(`${clean}T09:00:00`);
   if (Number.isNaN(d.getTime())) {
     return '';
   }
   d.setTime(d.getTime() + days * 24 * 60 * 60 * 1000);
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
-  return dd + '/' + mm;
+  return `${dd}/${mm}`;
 }
 
 function getTargetHumidity(week, phase) {
@@ -82,12 +82,12 @@ function getSuggestedVolume(index, totalGrowthSessions, maxVol) {
 
 function formatMl(val) {
   const rounded = Math.round(val * 10) / 10;
-  return (Number.isInteger(rounded) ? rounded : rounded.toFixed(1)) + ' ml';
+  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} ml`;
 }
 
 function formatLiters(val) {
   const rounded = Math.round(val * 10) / 10;
-  return (Number.isInteger(rounded) ? rounded : rounded.toFixed(1)) + ' L';
+  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} L`;
 }
 
 function getPhaseLabel(phase) {
@@ -220,7 +220,7 @@ export default function App() {
       bloom: 0,
       top: 0,
       isExtra: true,
-      note: 'Palissage +' + (i + 1),
+      note: `Palissage +${i + 1}`,
     }));
 
     const combined = [...BASE_GROWTH, ...extra, ...BLOOM_AND_FLUSH];
@@ -263,7 +263,7 @@ export default function App() {
 
       return {
         ...item,
-        id: 'A' + (idx + 1),
+        id: `A${idx + 1}`,
         index: idx,
         week,
         humidity: getTargetHumidity(week, item.phase),
@@ -299,15 +299,11 @@ export default function App() {
   const handleValidateVolumeStep = (stepInfo) => {
     Alert.alert(
       'Valider le passage au litrage superieur',
-      'Passer de ' +
-        formatLiters(stepInfo.fromVol) +
-        ' a ' +
-        formatLiters(stepInfo.toVol) +
-        ' par arrosage a partir de cette etape ?',
+      `Passer de ${formatLiters(stepInfo.fromVol)} a ${formatLiters(stepInfo.toVol)} par arrosage a partir de cette etape ?`,
       [
         { text: 'Garder litrage actuel', style: 'cancel' },
         {
-          text: 'Valider ' + formatLiters(stepInfo.toVol),
+          text: `Valider ${formatLiters(stepInfo.toVol)}`,
           onPress: () => setUnlockedStepCount((prev) => prev + 1),
         },
       ]
@@ -317,14 +313,14 @@ export default function App() {
   const openResetModal = () => {
     const nextNum = savedCultures.length + 2;
     setHarvestGramsInput('');
-    setNextCultureNameInput('Culture #' + nextNum);
+    setNextCultureNameInput(`Culture #${nextNum}`);
     setResetModalVisible(true);
   };
 
   const applyFreshCulture = (shouldArchive, gramsRaw, nextNameRaw) => {
     const freshDate = getTodayStr();
     const cleanedNextName =
-      (nextNameRaw || '').trim() || 'Culture #' + (savedCultures.length + 2);
+      (nextNameRaw || '').trim() || `Culture #${savedCultures.length + 2}`;
 
     let updatedArchives = savedCultures;
     if (shouldArchive) {
@@ -334,8 +330,8 @@ export default function App() {
       const doneCount = Object.values(doneMap).filter(Boolean).length;
 
       const archiveEntry = {
-        id: String(Date.now()),
-        name: (cultureName || '').trim() || 'Culture #' + (savedCultures.length + 1),
+        id: `${Date.now()}`,
+        name: (cultureName || '').trim() || `Culture #${savedCultures.length + 1}`,
         startDate,
         endDate: freshDate,
         maxLiters: maxVol,
@@ -604,211 +600,212 @@ export default function App() {
                           styles.badge,
                           { backgroundColor: getPhaseColor(s.phase) },
                         ]}
-    
-                        <Text style={styles.badgeText}>{getPhaseLabel(s.phase)}</Text>
+            <Text style={styles.badgeText}>
+                          {getPhaseLabel(s.phase)}
+                        </Text>
+                      </View>
                     </View>
-                  </View>
 
-                  <View style={styles.metaLine}>
-                    <Text style={styles.sessionNote}>
-                      {s.note} - {formatLiters(s.sessionVol)}
-                    </Text>
-                    <Text style={styles.humidityTag}>Hum. {s.humidity}%</Text>
-                  </View>
-
-                  {s.phase === 'flush' ? (
-                    <Text style={styles.flushText}>
-                      Eau claire uniquement ({formatLiters(s.sessionVol)})
-                    </Text>
-                  ) : (
-                    <View style={styles.doseRow}>
-                      <Text style={styles.doseText}>
-                        Grow: {s.grow} ml/L ({formatMl(s.grow * s.sessionVol)})
+                    <View style={styles.metaLine}>
+                      <Text style={styles.sessionNote}>
+                        {s.note} - {formatLiters(s.sessionVol)}
                       </Text>
-                      <Text style={styles.doseText}>
-                        Bloom: {s.bloom} ml/L ({formatMl(s.bloom * s.sessionVol)})
-                      </Text>
-                      <Text style={styles.doseText}>
-                        Top: {s.top} ml/L ({formatMl(s.top * s.sessionVol)})
-                      </Text>
+                      <Text style={styles.humidityTag}>Hum. {s.humidity}%</Text>
                     </View>
-                  )}
 
-                  {s.isExtra && (
-                    <TouchableOpacity
-                      style={styles.removeBtn}
-                      onPress={() =>
-                        setExtraGrowth((prev) => Math.max(0, prev - 1))
-                      }
-                    >
-                      <Text style={styles.removeBtnText}>x Retirer</Text>
-                    </TouchableOpacity>
-                  )}
-                </TouchableOpacity>
-
-                {s.index === lastGrowthIndex &&
-                  filter !== 'bloom' &&
-                  filter !== 'flush' && (
-                    <TouchableOpacity
-                      style={styles.addGrowthBtn}
-                      onPress={() => setExtraGrowth((prev) => prev + 1)}
-                    >
-                      <Text style={styles.addGrowthText}>
-                        + Prolonger croissance (palissage - 3 ml/L Grow - 65% hum.)
+                    {s.phase === 'flush' ? (
+                      <Text style={styles.flushText}>
+                        Eau claire uniquement ({formatLiters(s.sessionVol)})
                       </Text>
-                    </TouchableOpacity>
-                  )}
-              </View>
-            );
-          })}
+                    ) : (
+                      <View style={styles.doseRow}>
+                        <Text style={styles.doseText}>
+                          Grow: {s.grow} ml/L ({formatMl(s.grow * s.sessionVol)})
+                        </Text>
+                        <Text style={styles.doseText}>
+                          Bloom: {s.bloom} ml/L ({formatMl(s.bloom * s.sessionVol)})
+                        </Text>
+                        <Text style={styles.doseText}>
+                          Top: {s.top} ml/L ({formatMl(s.top * s.sessionVol)})
+                        </Text>
+                      </View>
+                    )}
 
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Recapitulatif calendrier</Text>
-            <View style={styles.tableHeader}>
-              <Text style={[styles.th, styles.colId]}>ID</Text>
-              <Text style={[styles.th, styles.colDate]}>Date</Text>
-              <Text style={[styles.th, styles.colWater]}>Eau</Text>
-              <Text style={[styles.th, styles.colHum]}>Hum.</Text>
-              <Text style={[styles.th, styles.colDose]}>Grow</Text>
-              <Text style={[styles.th, styles.colDose]}>Bloom</Text>
-              <Text style={[styles.th, styles.colDose]}>Top</Text>
-            </View>
-            {schedule.map((s) => (
-              <View key={'t-' + s.id} style={styles.tableRow}>
-                <Text style={[styles.td, styles.colId, styles.tdBold]}>{s.id}</Text>
-                <Text style={[styles.td, styles.colDate]}>{s.dateLabel}</Text>
-                <Text style={[styles.td, styles.colWater]}>
-                  {formatLiters(s.sessionVol)}
-                </Text>
-                <Text style={[styles.td, styles.colHum]}>{s.humidity}%</Text>
-                <Text style={[styles.td, styles.colDose]}>
-                  {formatMl(s.grow * s.sessionVol)}
-                </Text>
-                <Text style={[styles.td, styles.colDose]}>
-                  {formatMl(s.bloom * s.sessionVol)}
-                </Text>
-                <Text style={[styles.td, styles.colDose]}>
-                  {formatMl(s.top * s.sessionVol)}
-                </Text>
-              </View>
-            ))}
-          </View>
-        </>
-      ) : (
-        <View>
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Historique des cultures</Text>
-            <Text style={styles.archiveSummary}>
-              {savedCultures.length} culture(s) enregistree(s) - Total recolte :{' '}
-              <Text style={styles.archiveTotalHighlight}>{totalAllHarvestGrams} g</Text>
-            </Text>
-          </View>
+                    {s.isExtra && (
+                      <TouchableOpacity
+                        style={styles.removeBtn}
+                        onPress={() =>
+                          setExtraGrowth((prev) => Math.max(0, prev - 1))
+                        }
+                      >
+                        <Text style={styles.removeBtnText}>x Retirer</Text>
+                      </TouchableOpacity>
+                    )}
+                  </TouchableOpacity>
 
-          {savedCultures.length === 0 ? (
+                  {s.index === lastGrowthIndex &&
+                    filter !== 'bloom' &&
+                    filter !== 'flush' && (
+                      <TouchableOpacity
+                        style={styles.addGrowthBtn}
+                        onPress={() => setExtraGrowth((prev) => prev + 1)}
+                      >
+                        <Text style={styles.addGrowthText}>
+                          + Prolonger croissance (palissage - 3 ml/L Grow - 65% hum.)
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                </View>
+              );
+            })}
+
             <View style={styles.card}>
-              <Text style={styles.emptyArchiveText}>
-                Aucune culture archivee pour l instant. Quand tu cliques sur
-                Reinitialiser dans le suivi, tu pourras enregistrer la culture
-                terminee avec ses grammes recoltes.
+              <Text style={styles.sectionTitle}>Recapitulatif calendrier</Text>
+              <View style={styles.tableHeader}>
+                <Text style={[styles.th, styles.colId]}>ID</Text>
+                <Text style={[styles.th, styles.colDate]}>Date</Text>
+                <Text style={[styles.th, styles.colWater]}>Eau</Text>
+                <Text style={[styles.th, styles.colHum]}>Hum.</Text>
+                <Text style={[styles.th, styles.colDose]}>Grow</Text>
+                <Text style={[styles.th, styles.colDose]}>Bloom</Text>
+                <Text style={[styles.th, styles.colDose]}>Top</Text>
+              </View>
+              {schedule.map((s) => (
+                <View key={`t-${s.id}`} style={styles.tableRow}>
+                  <Text style={[styles.td, styles.colId, styles.tdBold]}>{s.id}</Text>
+                  <Text style={[styles.td, styles.colDate]}>{s.dateLabel}</Text>
+                  <Text style={[styles.td, styles.colWater]}>
+                    {formatLiters(s.sessionVol)}
+                  </Text>
+                  <Text style={[styles.td, styles.colHum]}>{s.humidity}%</Text>
+                  <Text style={[styles.td, styles.colDose]}>
+                    {formatMl(s.grow * s.sessionVol)}
+                  </Text>
+                  <Text style={[styles.td, styles.colDose]}>
+                    {formatMl(s.bloom * s.sessionVol)}
+                  </Text>
+                  <Text style={[styles.td, styles.colDose]}>
+                    {formatMl(s.top * s.sessionVol)}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </>
+        ) : (
+          <View>
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>Historique des cultures</Text>
+              <Text style={styles.archiveSummary}>
+                {savedCultures.length} culture(s) enregistree(s) - Total recolte :{' '}
+                <Text style={styles.archiveTotalHighlight}>{totalAllHarvestGrams} g</Text>
               </Text>
             </View>
-          ) : (
-            savedCultures.map((c) => (
-              <View key={c.id} style={styles.archiveCard}>
-                <View style={styles.archiveTop}>
-                  <View style={styles.flex1}>
-                    <Text style={styles.archiveTitle}>{c.name}</Text>
-                    <Text style={styles.archiveDates}>
-                      Du {c.startDate} au {c.endDate} - Max {c.maxLiters} L /{' '}
-                      {c.intervalDays} j
-                    </Text>
-                  </View>
-                  <View style={styles.harvestBadge}>
-                    <Text style={styles.harvestBadgeText}>{c.harvestGrams} g</Text>
-                  </View>
-                </View>
 
-                <Text style={styles.archiveDetail}>
-                  Sessions cochees : {c.sessionsDone}/{c.sessionsTotal}
+            {savedCultures.length === 0 ? (
+              <View style={styles.card}>
+                <Text style={styles.emptyArchiveText}>
+                  Aucune culture archivee pour l instant. Quand tu cliques sur
+                  Reinitialiser dans le suivi, tu pourras enregistrer la culture
+                  terminee avec ses grammes recoltes.
                 </Text>
-                <Text style={styles.archiveDetail}>
-                  Engrais prevus : Grow {c.totalGrowMl} ml - Bloom {c.totalBloomMl}{' '}
-                  ml - Top {c.totalTopMl} ml
-                </Text>
-
-                <TouchableOpacity
-                  style={styles.deleteArchiveBtn}
-                  onPress={() => deleteSavedCulture(c.id)}
-                >
-                  <Text style={styles.deleteArchiveText}>Supprimer</Text>
-                </TouchableOpacity>
               </View>
-            ))
-          )}
-        </View>
-      )}
-    </ScrollView>
+            ) : (
+              savedCultures.map((c) => (
+                <View key={c.id} style={styles.archiveCard}>
+                  <View style={styles.archiveTop}>
+                    <View style={styles.flex1}>
+                      <Text style={styles.archiveTitle}>{c.name}</Text>
+                      <Text style={styles.archiveDates}>
+                        Du {c.startDate} au {c.endDate} - Max {c.maxLiters} L /{' '}
+                        {c.intervalDays} j
+                      </Text>
+                    </View>
+                    <View style={styles.harvestBadge}>
+                      <Text style={styles.harvestBadgeText}>{c.harvestGrams} g</Text>
+                    </View>
+                  </View>
 
-    <Modal
-      visible={resetModalVisible}
-      transparent
-      animationType="fade"
-      onRequestClose={() => setResetModalVisible(false)}
-    >
-      <View style={styles.modalBackdrop}>
-        <View style={styles.modalCard}>
-          <Text style={styles.modalTitle}>Cloturer et nouvelle culture</Text>
-          <Text style={styles.modalDesc}>
-            Enregistre {cultureName} dans l onglet Cultures avec le poids recolte, puis
-            reinitialise le suivi.
-          </Text>
+                  <Text style={styles.archiveDetail}>
+                    Sessions cochees : {c.sessionsDone}/{c.sessionsTotal}
+                  </Text>
+                  <Text style={styles.archiveDetail}>
+                    Engrais prevus : Grow {c.totalGrowMl} ml - Bloom {c.totalBloomMl}{' '}
+                    ml - Top {c.totalTopMl} ml
+                  </Text>
 
-          <Text style={styles.label}>Grammes recoltes sur cette culture (g)</Text>
-          <TextInput
-            style={styles.input}
-            keyboardType="decimal-pad"
-            value={harvestGramsInput}
-            onChangeText={setHarvestGramsInput}
-            placeholder="Ex. 420"
-          />
+                  <TouchableOpacity
+                    style={styles.deleteArchiveBtn}
+                    onPress={() => deleteSavedCulture(c.id)}
+                  >
+                    <Text style={styles.deleteArchiveText}>Supprimer</Text>
+                  </TouchableOpacity>
+                </View>
+              ))
+            )}
+          </View>
+        )}
+      </ScrollView>
 
-          <Text style={[styles.label, styles.mt10]}>Nom de la prochaine culture</Text>
-          <TextInput
-            style={styles.input}
-            value={nextCultureNameInput}
-            onChangeText={setNextCultureNameInput}
-            placeholder="Ex. Culture #2"
-          />
-
-          <TouchableOpacity
-            style={styles.modalPrimaryBtn}
-            onPress={confirmArchiveAndReset}
-          >
-            <Text style={styles.modalPrimaryBtnText}>
-              Enregistrer dans Cultures et reinitialiser
+      <Modal
+        visible={resetModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setResetModalVisible(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Cloturer et nouvelle culture</Text>
+            <Text style={styles.modalDesc}>
+              Enregistre {cultureName} dans l onglet Cultures avec le poids recolte, puis
+              reinitialise le suivi.
             </Text>
-          </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.modalSecondaryBtn}
-            onPress={confirmResetWithoutArchive}
-          >
-            <Text style={styles.modalSecondaryBtnText}>
-              Reinitialiser sans enregistrer
-            </Text>
-          </TouchableOpacity>
+            <Text style={styles.label}>Grammes recoltes sur cette culture (g)</Text>
+            <TextInput
+              style={styles.input}
+              keyboardType="decimal-pad"
+              value={harvestGramsInput}
+              onChangeText={setHarvestGramsInput}
+              placeholder="Ex. 420"
+            />
 
-          <TouchableOpacity
-            style={styles.modalCancelBtn}
-            onPress={() => setResetModalVisible(false)}
-          >
-            <Text style={styles.modalCancelBtnText}>Annuler</Text>
-          </TouchableOpacity>
+            <Text style={[styles.label, styles.mt10]}>Nom de la prochaine culture</Text>
+            <TextInput
+              style={styles.input}
+              value={nextCultureNameInput}
+              onChangeText={setNextCultureNameInput}
+              placeholder="Ex. Culture #2"
+            />
+
+            <TouchableOpacity
+              style={styles.modalPrimaryBtn}
+              onPress={confirmArchiveAndReset}
+            >
+              <Text style={styles.modalPrimaryBtnText}>
+                Enregistrer dans Cultures et reinitialiser
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.modalSecondaryBtn}
+              onPress={confirmResetWithoutArchive}
+            >
+              <Text style={styles.modalSecondaryBtnText}>
+                Reinitialiser sans enregistrer
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.modalCancelBtn}
+              onPress={() => setResetModalVisible(false)}
+            >
+              <Text style={styles.modalCancelBtnText}>Annuler</Text>
+            </TouchableOpacity>
+          </View>
         </View>
-      </View>
-    </Modal>
-  </SafeAreaView>
-);
+      </Modal>
+    </SafeAreaView>
+  );
 }
 
 const styles = StyleSheet.create({
