@@ -15,6 +15,96 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const STORAGE_KEY = '@fraisiertrack_biobizz_pro_v1';
 
+import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
+
+const NOTIF_IDS_KEY = '@fraisiertrack_notif_ids_v1';
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
+
+async function ensureWateringChannel() {
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync('watering-4d', {
+      name: 'Rappels arrosage (4j)',
+      importance: Notifications.AndroidImportance.HIGH,
+      vibrationPattern: [0, 250, 250, 250],
+    });
+  }
+}
+
+async function clearScheduledWateringNotifs() {
+  try {
+    const raw = await AsyncStorage.getItem(NOTIF_IDS_KEY);
+    if (raw) {
+      const ids = JSON.parse(raw);
+      if (Array.isArray(ids)) {
+        await Promise.all(
+          ids.map((id) =>
+            Notifications.cancelScheduledNotificationAsync(id).catch(() => {})
+          )
+        );
+      }
+    }
+    await AsyncStorage.removeItem(NOTIF_IDS_KEY);
+  } catch (err) {
+    console.log('Notif clear error:', err);
+  }
+}
+
+async function scheduleWateringEvery4Days({
+  cultureName,
+  startDateStr,
+  sessionsCount,
+  hour = 9,
+  minute = 0,
+}) {
+  const perms = await Notifications.requestPermissionsAsync();
+  if (perms.status !== 'granted') {
+    return { ok: false, reason: 'denied' };
+  }
+
+  await ensureWateringChannel();
+  await clearScheduledWateringNotifs();
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(startDateStr || '').trim());
+  const now = Date.now();
+  const baseDate = match
+    ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), hour, minute, 0, 0)
+    : new Date(now + 4 * 24 * 60 * 60 * 1000);
+
+  const stepMs = 4 * 24 * 60 * 60 * 1000;
+  const total = Math.max(1, Number(sessionsCount) || 18);
+  const ids = [];
+
+  for (let i = 0; i < total; i += 1) {
+    const triggerDate = new Date(baseDate.getTime() + i * stepMs);
+    if (triggerDate.getTime() <= now) {
+      continue;
+    }
+    const id = await Notifications.scheduleNotificationAsync({
+      content: {
+        title: `${cultureName} — Arrosage`,
+        body: `Rappel tous les 4 jours (J+${i * 4}) : va arroser tes fraisiers.`,
+        channelId: 'watering-4d',
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: triggerDate,
+      },
+    });
+    ids.push(id);
+  }
+
+  await AsyncStorage.setItem(NOTIF_IDS_KEY, JSON.stringify(ids));
+  return { ok: true, count: ids.length };
+}
+
 const BASE_GROWTH = [
   { phase: 'growth', grow: 1, bloom: 0, top: 0, note: 'Debut croissance' },
   { phase: 'growth', grow: 1, bloom: 0, top: 0, note: 'Croissance' },
@@ -296,6 +386,32 @@ export default function App() {
     setDoneMap((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
+    const handleEnableWateringReminders = async () => {
+    try {
+      const res = await scheduleWateringEvery4Days({
+        cultureName,
+        startDateStr: startDate,
+        sessionsCount: schedule.length,
+        hour: 9,
+        minute: 0,
+      });
+      if (!res.ok) {
+        Alert.alert(
+          'Permission refusee',
+          'Autorise les notifications dans les parametres Android de FraisierTrack.'
+        );
+        return;
+      }
+      Alert.alert(
+        'Rappels actives',
+        `${res.count} notification(s) planifiee(s) tous les 4 jours a 09:00 a partir du ${startDate}.`
+      );
+    } catch (err) {
+      Alert.alert('Erreur notif', String(err?.message || err));
+    }
+  };
+
+
   const handleValidateVolumeStep = (stepInfo) => {
     Alert.alert(
       'Valider le passage au litrage superieur',
@@ -356,6 +472,8 @@ export default function App() {
     setUnlockedStepCount(0);
     setFilter('all');
     setResetModalVisible(false);
+    clearScheduledWateringNotifs();
+    
   };
 
   const confirmArchiveAndReset = () => {
@@ -512,6 +630,15 @@ export default function App() {
                   </TouchableOpacity>
                 ))}
               </View>
+                                <TouchableOpacity
+                style={styles.notifBtn}
+                onPress={handleEnableWateringReminders}
+              >
+                <Text style={styles.notifBtnText}>
+                  Activer rappel auto tous les 4 jours (09:00)
+                </Text>
+              </TouchableOpacity>
+                  
             </View>
 
             <View style={styles.card}>
@@ -842,9 +969,21 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 8,
   },
-  resetBtnText: {
+    resetBtnText: {
     color: '#ffffff',
     fontSize: 12,
+    fontWeight: '700',
+  },
+  notifBtn: {
+    marginTop: 12,
+    backgroundColor: '#0369a1',
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  notifBtnText: {
+    color: '#ffffff',
+    fontSize: 13,
     fontWeight: '700',
   },
   navRow: {
