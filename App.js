@@ -526,7 +526,7 @@ export default function App() {
       <StatusBar barStyle="dark-content" backgroundColor="#f0fdf4" />
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.headerRow}>
-          <Text style={styles.title}>FraisierTrack Biobizz</Text>
+          <Text style={styles.title}>🍁 GrowTrack 🍁</Text>
           {activeTab === 'track' && (
             <TouchableOpacity style={styles.resetBtn} onPress={openResetModal}>
               <Text style={styles.resetBtnText}>Reinitialiser</Text>
