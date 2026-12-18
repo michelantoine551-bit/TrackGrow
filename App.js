@@ -605,3 +605,678 @@ export default function App() {
                           { backgroundColor: getPhaseColor(s.phase) },
                         ]}
     
+                        {getPhaseLabel(s.phase)}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.metaLine}>
+                    <Text style={styles.sessionNote}>
+                      {s.note} - {formatLiters(s.sessionVol)}
+                    </Text>
+                    <Text style={styles.humidityTag}>Hum. {s.humidity}%</Text>
+                  </View>
+
+                  {s.phase === 'flush' ? (
+                    <Text style={styles.flushText}>
+                      Eau claire uniquement ({formatLiters(s.sessionVol)})
+                    </Text>
+                  ) : (
+                    <View style={styles.doseRow}>
+                      <Text style={styles.doseText}>
+                        Grow: {s.grow} ml/L ({formatMl(s.grow * s.sessionVol)})
+                      </Text>
+                      <Text style={styles.doseText}>
+                        Bloom: {s.bloom} ml/L ({formatMl(s.bloom * s.sessionVol)})
+                      </Text>
+                      <Text style={styles.doseText}>
+                        Top: {s.top} ml/L ({formatMl(s.top * s.sessionVol)})
+                      </Text>
+                    </View>
+                  )}
+
+                  {s.isExtra && (
+                    <TouchableOpacity
+                      style={styles.removeBtn}
+                      onPress={() =>
+                        setExtraGrowth((prev) => Math.max(0, prev - 1))
+                      }
+                    >
+                      <Text style={styles.removeBtnText}>x Retirer</Text>
+                    </TouchableOpacity>
+                  )}
+                </TouchableOpacity>
+
+                {s.index === lastGrowthIndex &&
+                  filter !== 'bloom' &&
+                  filter !== 'flush' && (
+                    <TouchableOpacity
+                      style={styles.addGrowthBtn}
+                      onPress={() => setExtraGrowth((prev) => prev + 1)}
+                    >
+                      <Text style={styles.addGrowthText}>
+                        + Prolonger croissance (palissage - 3 ml/L Grow - 65% hum.)
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+              </View>
+            );
+          })}
+
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Recapitulatif calendrier</Text>
+            <View style={styles.tableHeader}>
+              <Text style={[styles.th, styles.colId]}>ID</Text>
+              <Text style={[styles.th, styles.colDate]}>Date</Text>
+              <Text style={[styles.th, styles.colWater]}>Eau</Text>
+              <Text style={[styles.th, styles.colHum]}>Hum.</Text>
+              <Text style={[styles.th, styles.colDose]}>Grow</Text>
+              <Text style={[styles.th, styles.colDose]}>Bloom</Text>
+              <Text style={[styles.th, styles.colDose]}>Top</Text>
+            </View>
+            {schedule.map((s) => (
+              <View key={'t-' + s.id} style={styles.tableRow}>
+                <Text style={[styles.td, styles.colId, styles.tdBold]}>{s.id}</Text>
+                <Text style={[styles.td, styles.colDate]}>{s.dateLabel}</Text>
+                <Text style={[styles.td, styles.colWater]}>
+                  {formatLiters(s.sessionVol)}
+                </Text>
+                <Text style={[styles.td, styles.colHum]}>{s.humidity}%</Text>
+                <Text style={[styles.td, styles.colDose]}>
+                  {formatMl(s.grow * s.sessionVol)}
+                </Text>
+                <Text style={[styles.td, styles.colDose]}>
+                  {formatMl(s.bloom * s.sessionVol)}
+                </Text>
+                <Text style={[styles.td, styles.colDose]}>
+                  {formatMl(s.top * s.sessionVol)}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </>
+      ) : (
+        <View>
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Historique des cultures</Text>
+            <Text style={styles.archiveSummary}>
+              {savedCultures.length} culture(s) enregistree(s) - Total recolte :{' '}
+              <Text style={styles.archiveTotalHighlight}>{totalAllHarvestGrams} g</Text>
+            </Text>
+          </View>
+
+          {savedCultures.length === 0 ? (
+            <View style={styles.card}>
+              <Text style={styles.emptyArchiveText}>
+                Aucune culture archivee pour l instant. Quand tu cliques sur
+                Reinitialiser dans le suivi, tu pourras enregistrer la culture
+                terminee avec ses grammes recoltes.
+              </Text>
+            </View>
+          ) : (
+            savedCultures.map((c) => (
+              <View key={c.id} style={styles.archiveCard}>
+                <View style={styles.archiveTop}>
+                  <View style={styles.flex1}>
+                    <Text style={styles.archiveTitle}>{c.name}</Text>
+                    <Text style={styles.archiveDates}>
+                      Du {c.startDate} au {c.endDate} - Max {c.maxLiters} L /{' '}
+                      {c.intervalDays} j
+                    </Text>
+                  </View>
+                  <View style={styles.harvestBadge}>
+                    <Text style={styles.harvestBadgeText}>{c.harvestGrams} g</Text>
+                  </View>
+                </View>
+
+                <Text style={styles.archiveDetail}>
+                  Sessions cochees : {c.sessionsDone}/{c.sessionsTotal}
+                </Text>
+                <Text style={styles.archiveDetail}>
+                  Engrais prevus : Grow {c.totalGrowMl} ml - Bloom {c.totalBloomMl}{' '}
+                  ml - Top {c.totalTopMl} ml
+                </Text>
+
+                <TouchableOpacity
+                  style={styles.deleteArchiveBtn}
+                  onPress={() => deleteSavedCulture(c.id)}
+                >
+                  <Text style={styles.deleteArchiveText}>Supprimer</Text>
+                </TouchableOpacity>
+              </View>
+            ))
+          )}
+        </View>
+      )}
+    </ScrollView>
+
+    <Modal
+      visible={resetModalVisible}
+      transparent
+      animationType="fade"
+      onRequestClose={() => setResetModalVisible(false)}
+    >
+      <View style={styles.modalBackdrop}>
+        <View style={styles.modalCard}>
+          <Text style={styles.modalTitle}>Cloturer et nouvelle culture</Text>
+          <Text style={styles.modalDesc}>
+            Enregistre {cultureName} dans l onglet Cultures avec le poids recolte, puis
+            reinitialise le suivi.
+          </Text>
+
+          <Text style={styles.label}>Grammes recoltes sur cette culture (g)</Text>
+          <TextInput
+            style={styles.input}
+            keyboardType="decimal-pad"
+            value={harvestGramsInput}
+            onChangeText={setHarvestGramsInput}
+            placeholder="Ex. 420"
+          />
+
+          <Text style={[styles.label, styles.mt10]}>Nom de la prochaine culture</Text>
+          <TextInput
+            style={styles.input}
+            value={nextCultureNameInput}
+            onChangeText={setNextCultureNameInput}
+            placeholder="Ex. Culture #2"
+          />
+
+          <TouchableOpacity
+            style={styles.modalPrimaryBtn}
+            onPress={confirmArchiveAndReset}
+          >
+            <Text style={styles.modalPrimaryBtnText}>
+              Enregistrer dans Cultures et reinitialiser
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.modalSecondaryBtn}
+            onPress={confirmResetWithoutArchive}
+          >
+            <Text style={styles.modalSecondaryBtnText}>
+              Reinitialiser sans enregistrer
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.modalCancelBtn}
+            onPress={() => setResetModalVisible(false)}
+          >
+            <Text style={styles.modalCancelBtnText}>Annuler</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  </SafeAreaView>
+);
+}
+
+const styles = StyleSheet.create({
+  safe: {
+    flex: 1,
+    backgroundColor: '#f0fdf4',
+  },
+  container: {
+    padding: 14,
+    paddingBottom: 40,
+  },
+  flex1: {
+    flex: 1,
+  },
+  mt10: {
+    marginTop: 10,
+  },
+  fieldBlock: {
+    marginBottom: 10,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  title: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#14532d',
+  },
+  resetBtn: {
+    backgroundColor: '#be123c',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  resetBtnText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  navRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 10,
+    marginBottom: 8,
+  },
+  navTab: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 10,
+    backgroundColor: '#dcfce7',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+  },
+  navTabActive: {
+    backgroundColor: '#15803d',
+    borderColor: '#15803d',
+  },
+  navTabText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#14532d',
+  },
+  navTabTextActive: {
+    color: '#ffffff',
+  },
+  subtitle: {
+    fontSize: 13,
+    color: '#166534',
+    marginTop: 2,
+    marginBottom: 10,
+  },
+  humidityBanner: {
+    backgroundColor: '#e0f2fe',
+    borderWidth: 1,
+    borderColor: '#bae6fd',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 12,
+  },
+  humidityBannerTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0369a1',
+    marginBottom: 2,
+  },
+  humidityBannerText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#0c4a6e',
+  },
+  card: {
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+    elevation: 2,
+  },
+  sectionTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#111827',
+    marginBottom: 8,
+  },
+  row: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  rowCenter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  inputGroup: {
+    flex: 1,
+  },
+  label: {
+    fontSize: 12,
+    color: '#4b5563',
+    marginBottom: 4,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    fontSize: 14,
+    backgroundColor: '#f9fafb',
+    color: '#111827',
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 12,
+  },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: '#e5e7eb',
+  },
+  chipActive: {
+    backgroundColor: '#15803d',
+  },
+  chipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#374151',
+  },
+  chipTextActive: {
+    color: '#ffffff',
+  },
+  totalsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  totalBox: {
+    flex: 1,
+    borderRadius: 8,
+    padding: 8,
+    alignItems: 'center',
+  },
+  growBox: {
+    backgroundColor: '#dcfce7',
+  },
+  bloomBox: {
+    backgroundColor: '#ffe4e6',
+  },
+  topBox: {
+    backgroundColor: '#fef3c7',
+  },
+  totalLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#374151',
+  },
+  totalValue: {
+    fontSize: 15,
+    fontWeight: '800',
+    marginTop: 2,
+  },
+  growText: {
+    color: '#15803d',
+  },
+  bloomText: {
+    color: '#be123c',
+  },
+  topText: {
+    color: '#b45309',
+  },
+  stepGateBanner: {
+    backgroundColor: '#fef3c7',
+    borderWidth: 1,
+    borderColor: '#f59e0b',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 8,
+  },
+  stepGateTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#92400e',
+  },
+  stepGateSub: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#78350f',
+    marginTop: 2,
+  },
+  sessionCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 8,
+    borderLeftWidth: 4,
+    borderLeftColor: '#15803d',
+  },
+  sessionDone: {
+    opacity: 0.6,
+  },
+  sessionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  checkbox: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#15803d',
+    marginRight: 6,
+  },
+  sessionTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  badge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  badgeText: {
+    color: '#ffffff',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  metaLine: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 4,
+    gap: 8,
+  },
+  sessionNote: {
+    fontSize: 12,
+    color: '#6b7280',
+    flex: 1,
+  },
+  humidityTag: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0369a1',
+  },
+  doseRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 6,
+  },
+  doseText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#1f2937',
+  },
+  flushText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0369a1',
+    marginTop: 6,
+  },
+  removeBtn: {
+    alignSelf: 'flex-end',
+    marginTop: 6,
+  },
+  removeBtnText: {
+    fontSize: 12,
+    color: '#be123c',
+    fontWeight: '700',
+  },
+  addGrowthBtn: {
+    backgroundColor: '#dcfce7',
+    borderWidth: 1,
+    borderColor: '#15803d',
+    borderStyle: 'dashed',
+    borderRadius: 10,
+    padding: 10,
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  addGrowthText: {
+    color: '#15803d',
+    fontWeight: '700',
+    fontSize: 12,
+  },
+  tableHeader: {
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+    borderBottomColor: '#d1d5db',
+    paddingBottom: 4,
+    marginBottom: 4,
+  },
+  th: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#374151',
+  },
+  tableRow: {
+    flexDirection: 'row',
+    paddingVertical: 4,
+    borderBottomWidth: 0.5,
+    borderBottomColor: '#f3f4f6',
+  },
+  td: {
+    fontSize: 10,
+    color: '#1f2937',
+  },
+  tdBold: {
+    fontWeight: '700',
+  },
+  colId: {
+    flex: 0.8,
+  },
+  colDate: {
+    flex: 1,
+  },
+  colWater: {
+    flex: 0.85,
+  },
+  colHum: {
+    flex: 0.8,
+  },
+  colDose: {
+    flex: 0.95,
+  },
+  archiveSummary: {
+    fontSize: 13,
+    color: '#374151',
+  },
+  archiveTotalHighlight: {
+    fontWeight: '800',
+    color: '#15803d',
+  },
+  emptyArchiveText: {
+    fontSize: 13,
+    color: '#6b7280',
+    lineHeight: 19,
+  },
+  archiveCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 10,
+    borderLeftWidth: 4,
+    borderLeftColor: '#15803d',
+    elevation: 2,
+  },
+  archiveTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 8,
+    marginBottom: 6,
+  },
+  archiveTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#111827',
+  },
+  archiveDates: {
+    fontSize: 12,
+    color: '#6b7280',
+    marginTop: 2,
+  },
+  harvestBadge: {
+    backgroundColor: '#dcfce7',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  harvestBadgeText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#15803d',
+  },
+  archiveDetail: {
+    fontSize: 12,
+    color: '#374151',
+    marginTop: 2,
+  },
+  deleteArchiveBtn: {
+    alignSelf: 'flex-end',
+    marginTop: 8,
+  },
+  deleteArchiveText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#be123c',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    padding: 18,
+  },
+  modalCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    padding: 16,
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#111827',
+    marginBottom: 6,
+  },
+  modalDesc: {
+    fontSize: 13,
+    color: '#4b5563',
+    marginBottom: 12,
+    lineHeight: 18,
+  },
+  modalPrimaryBtn: {
+    backgroundColor: '#15803d',
+    borderRadius: 10,
+    paddingVertical: 11,
+    alignItems: 'center',
+    marginTop: 14,
+  },
+  modalPrimaryBtnText: {
+    color: '#ffffff',
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  modalSecondaryBtn: {
+    backgroundColor: '#fee2e2',
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  modalSecondaryBtnText: {
+    color: '#be123c',
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  modalCancelBtn: {
+    paddingVertical: 9,
+    alignItems: 'center',
+    marginTop: 6,
+  },
+  modalCancelBtnText: {
+    color: '#4b5563',
+    fontWeight: '600',
+    fontSize: 13,
+  },
+});
