@@ -70,11 +70,11 @@ function getTargetHumidity(week, phase) {
 }
 
 function getSuggestedVolume(index, totalGrowthSessions, maxVol) {
-  if (index < 6) {
+  if (index < 4) {
     return Math.min(5, maxVol);
   }
-  const midGrowthCutoff = Math.max(6, Math.ceil(totalGrowthSessions / 2));
-  if (index < midGrowthCutoff) {
+  const step10Cutoff = Math.max(6, totalGrowthSessions - 1);
+  if (index < step10Cutoff) {
     return Math.min(10, maxVol);
   }
   return maxVol;
