@@ -605,8 +605,7 @@ export default function App() {
                           { backgroundColor: getPhaseColor(s.phase) },
                         ]}
     
-                        {getPhaseLabel(s.phase)}
-                      </Text>
+                        <Text style={styles.badgeText}>{getPhaseLabel(s.phase)}</Text>
                     </View>
                   </View>
 
