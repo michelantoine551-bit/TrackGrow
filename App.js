@@ -403,7 +403,6 @@ export default function App() {
       0
     );
   }, [savedCultures]);
-
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" backgroundColor="#f0fdf4" />
@@ -600,7 +599,8 @@ export default function App() {
                           styles.badge,
                           { backgroundColor: getPhaseColor(s.phase) },
                         ]}
-            <Text style={styles.badgeText}>
+                      >
+                        <Text style={styles.badgeText}>
                           {getPhaseLabel(s.phase)}
                         </Text>
                       </View>
@@ -807,7 +807,6 @@ export default function App() {
     </SafeAreaView>
   );
 }
-
 const styles = StyleSheet.create({
   safe: {
     flex: 1,
